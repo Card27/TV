@@ -5,7 +5,6 @@ shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
 start() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
 opened() { sleep 2; echo "--- $1"; adb logcat -d -s ActivityTaskManager:I | grep 'START u0' | grep -v 'home.tv/.MainActivity' | sed 's/.*START/START/'; adb logcat -c; }
-adb root; sleep 3; adb wait-for-device
 sed 's/Test player/Paramount+/; s/test\.player"/test.paramount"/; s/<application /<application android:hasCode="false" /' .github/player/AndroidManifest.xml > /tmp/AndroidManifest.xml
 (cd /tmp && aapt package -f -M AndroidManifest.xml -I /usr/lib/android-sdk/platforms/android-23/android.jar -F p.apk &&
   zipalign -f 4 p.apk pa.apk && apksigner sign --ks k --ks-pass pass:android --min-sdk-version 26 pa.apk)
@@ -14,12 +13,11 @@ start
 # The sample games: Bears at Lions on FOX or Ticket, Jets at Bills on CBS here, Rams at 49ers on Prime Video.
 opened "start"
 key 19 22 23; opened "CBS, no channel number"
-adb shell am force-stop home.tv
-owner=$(adb shell stat -c %u /data/data/home.tv | tr -d '\r')
-echo '<map><string name="channel_CBS">5.1</string><string name="channel_FOX">4.1</string></map>' > /tmp/choices.xml
-adb shell mkdir -p /data/data/home.tv/shared_prefs
-adb push /tmp/choices.xml /data/data/home.tv/shared_prefs/choices.xml
-adb shell "chown -R $owner:$owner /data/data/home.tv/shared_prefs; restorecon -R /data/data/home.tv"
+# Settings, Scores, Antenna channel numbers. The first box is CBS.
+start; key 20 20 20 20 23 20 20 23 20 20 20 20 20 23; sleep 1; adb shell input text 5.1; key 111; sleep 1; shot g0-entering
+adb shell uiautomator dump /sdcard/w.xml >/dev/null
+adb shell input tap $(adb shell cat /sdcard/w.xml | grep -oiE 'text="save"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+sleep 1
 start; shot g1-numbers; opened "start again"
 key 19 22 23; shot g2-asks-permission; opened "CBS, asking"
 key 4; opened "said no"; shot g3-said-no
@@ -27,7 +25,7 @@ adb shell pm grant home.tv android.permission.READ_TV_LISTINGS
 start; opened "start with permission"
 key 19 22 23; opened "CBS, no channels listed"; shot g4-no-channels
 for c in 4-1 5-1 41-1; do
-  adb shell content insert --uri content://android.media.tv/channel --bind input_id:s:'sample/Antenna' --bind type:s:TYPE_ATSC_T --bind service_type:s:SERVICE_TYPE_AUDIO_VIDEO --bind display_number:s:$c --bind searchable:i:1 --bind browsable:i:1
+  adb shell content insert --uri content://android.media.tv/channel --bind input_id:s:'sample/Antenna' --bind type:s:TYPE_ATSC_T --bind service_type:s:SERVICE_TYPE_AUDIO_VIDEO --bind display_number:s:$c --bind searchable:i:1
 done
 adb shell content query --uri content://android.media.tv/channel --projection _id:input_id:display_number:package_name
 start; opened "start with channels"

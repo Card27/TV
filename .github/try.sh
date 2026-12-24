@@ -42,6 +42,22 @@ shot 17-photo-added
 curl -s -m 5 -w ' closed %{http_code}\n' "$page" >> shots/photo.txt 2>&1
 key $OK; shot 18-wallpaper-menu
 key $D $OK; shot 19-delete-photo
+# Two profiles: the first with PIN 1234, the second without. The Settings menu has no "Switch profile" until then.
+key $BACK $BACK; sleep 1
+key $D $D $D $D $OK $D $D $D $OK; shot 20-profiles
+key $D $OK; sleep 1; adb shell input text Kid; key 66; sleep 1; shot 21-added
+key $OK $D $OK; shot 22-new-pin
+key 8 9 10 11; sleep 1; key 8 9 10 12; sleep 1; shot 23-second-try-wrong
+key 8 9 10 11; sleep 1; shot 24-pin-set
+key $OK $OK; sleep 1; shot 25-picker
+key $R $OK; sleep 2; shot 26-second-profile
+key $D $D $D $D $OK $D $OK; shot 27-locked
+key 8 9 10 11; sleep 1; shot 28-unlocked
+key $BACK; sleep 1
+key 223; sleep 3; key 224; sleep 4; shot 29-after-sleep
+key $L $OK; sleep 1; shot 30-pin-to-enter
+key 7 7 7 7; sleep 1; shot 31-wrong
+key 8 9 10 11; sleep 2; shot 32-first-profile
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -iE 'home\.tv|AndroidRuntime' | tail -200 > shots/log.txt
 adb shell dumpsys activity activities | grep -m3 -i resumed > shots/top.txt

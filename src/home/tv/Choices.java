@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONException;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,12 +14,43 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** What the person picked in Customize: order, names, icons, hidden tiles, wallpaper. Saved on the TV only. */
+/**
+ * What was picked in Settings and Customize. Saved on the TV only.
+ *
+ * Each profile has its own order, hidden tiles, wallpaper and favorite teams. Things about the TV itself, such as
+ * what is plugged in and the channel numbers, are the same for everyone.
+ */
 final class Choices {
-    private final SharedPreferences prefs;
+    private final SharedPreferences prefs, everyone;
+    /** Where this profile's own photos are kept. */
+    final File photos;
 
-    Choices(Context context) {
-        prefs = context.getSharedPreferences("choices", Context.MODE_PRIVATE);
+    Choices(Context context, String profile) {
+        prefs = open(context, profile);
+        everyone = open(context, "");
+        photos = photoFolder(context, profile);
+    }
+
+    private static SharedPreferences open(Context context, String profile) {
+        return context.getSharedPreferences(profile.isEmpty() ? "choices" : "choices_" + profile, Context.MODE_PRIVATE);
+    }
+
+    private static File photoFolder(Context context, String profile) {
+        return new File(context.getFilesDir(), profile.isEmpty() ? "photos" : "photos_" + profile);
+    }
+
+    /** Clears what a deleted profile saved, but keeps what is the same for everyone. */
+    static void forget(Context context, String profile) {
+        SharedPreferences prefs = open(context, profile);
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String key : prefs.getAll().keySet()) if (!isForEveryone(key)) edit.remove(key);
+        edit.apply();
+        File[] photos = photoFolder(context, profile).listFiles();
+        if (photos != null) for (File photo : photos) photo.delete();
+    }
+
+    private static boolean isForEveryone(String key) {
+        return key.startsWith("name_") || key.startsWith("icon_") || key.startsWith("channel_") || key.equals("local_team");
     }
 
     /** Puts items in the saved order. New ones go last. Hidden ones are left out. */
@@ -82,13 +114,13 @@ final class Choices {
     }
 
     String name(Item item) {
-        return prefs.getString("name_" + item.key, item.label);
+        return everyone.getString("name_" + item.key, item.label);
     }
 
     /** An empty name goes back to the TV's own. */
     void setName(Item item, String name) {
-        if (name.isEmpty() || name.equals(item.label)) prefs.edit().remove("name_" + item.key).apply();
-        else prefs.edit().putString("name_" + item.key, name).apply();
+        if (name.isEmpty() || name.equals(item.label)) everyone.edit().remove("name_" + item.key).apply();
+        else everyone.edit().putString("name_" + item.key, name).apply();
     }
 
     static final String[] ICON_NAMES = {"HDMI port", "Game controller", "Computer", "Cable box", "Soundbar", "Streaming stick", "Antenna"};
@@ -96,7 +128,7 @@ final class Choices {
         R.drawable.ic_bar, R.drawable.ic_stream, R.drawable.ic_antenna};
 
     int icon(Item item) {
-        int saved = prefs.getInt("icon_" + item.key, -1);
+        int saved = everyone.getInt("icon_" + item.key, -1);
         if (saved >= 0 && saved < ICONS.length) return ICONS[saved];
         String name = item.label.toLowerCase();
         if (name.contains("playstation") || name.contains("xbox") || name.contains("switch") || name.contains("nintendo")) return ICONS[1];
@@ -107,7 +139,7 @@ final class Choices {
     }
 
     void setIcon(Item item, int index) {
-        prefs.edit().putInt("icon_" + item.key, index).apply();
+        everyone.edit().putInt("icon_" + item.key, index).apply();
     }
 
     int wallpaper() {
@@ -155,19 +187,19 @@ final class Choices {
 
     /** The NFL team whose games the local stations always carry. Empty if not picked. */
     String localTeam() {
-        return prefs.getString("local_team", "");
+        return everyone.getString("local_team", "");
     }
 
     void setLocalTeam(String team) {
-        prefs.edit().putString("local_team", team).apply();
+        everyone.edit().putString("local_team", team).apply();
     }
 
     /** The antenna channel number of a network. Empty if not entered. */
     String channel(String network) {
-        return prefs.getString("channel_" + network, "");
+        return everyone.getString("channel_" + network, "");
     }
 
     void setChannel(String network, String number) {
-        prefs.edit().putString("channel_" + network, number).apply();
+        everyone.edit().putString("channel_" + network, number).apply();
     }
 }

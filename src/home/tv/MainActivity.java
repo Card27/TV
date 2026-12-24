@@ -2,9 +2,11 @@ package home.tv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
@@ -15,10 +17,12 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -56,8 +60,10 @@ public class MainActivity extends Activity {
     private static final int FIRST_SLIDE = MAIN_Y - 54;
 
     private float u;
+    private Profiles profiles;
+    /** The current profile's. */
     private Choices choices;
-    private FrameLayout page;
+    private FrameLayout root, page;
     private Wallpaper wallpaper;
     private View clock;
     private LinearLayout customizeBar;
@@ -70,6 +76,19 @@ public class MainActivity extends Activity {
     private final Map<String, Integer> tileBottom = new HashMap<String, Integer>();
 
     private AlertDialog photoBox;
+    /** "Who's watching?", or null when it isn't showing. */
+    private View picker;
+    private boolean mayClosePicker;
+    /** Still true after a restart of the screen. */
+    private static boolean askWho;
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (profiles.all.size() < 2) return;
+            // Starting over also closes any menu that was left open.
+            askWho = true;
+            recreate();
+        }
+    };
     private boolean customizing;
     private Item grabbed;
     private List<Item> mainBeforeGrab, lowerBeforeGrab;
@@ -105,9 +124,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         u = getResources().getDisplayMetrics().widthPixels / 1920f;
-        choices = new Choices(this);
+        profiles = new Profiles(this);
+        choices = new Choices(this, profiles.current().id);
         sample = getIntent().getBooleanExtra("sample", false);
+        if (saved == null || profiles.awayLong()) askWho = true;
         buildPage();
+        if (askWho && profiles.all.size() > 1) showPicker(false);
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(screenOff);
+        super.onDestroy();
     }
 
     @Override
@@ -133,6 +162,7 @@ public class MainActivity extends Activity {
         if (manager != null) manager.unregisterCallback(inputChanges);
         handler.removeCallbacks(reload);
         Updater.onChange = null;
+        profiles.rememberLeaving();
         // Also stops the photo page.
         if (photoBox != null) photoBox.dismiss();
     }
@@ -168,7 +198,7 @@ public class MainActivity extends Activity {
     // ---- The page ----
 
     private void buildPage() {
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
         page = new FrameLayout(this);
         page.setClipChildren(false);
@@ -236,6 +266,12 @@ public class MainActivity extends Activity {
     }
 
     private TextView pill(String text, final Runnable action) {
+        return button(text, action, new Runnable() {
+            @Override public void run() { slideTo(0); }
+        });
+    }
+
+    private TextView button(String text, final Runnable action, final Runnable whenHighlighted) {
         final TextView pill = new TextView(this);
         pill.setText(text);
         style(pill, 28, "sans-serif-medium");
@@ -251,7 +287,7 @@ public class MainActivity extends Activity {
                 if (on) shape.setStroke(px(6), 0xFFF3C24F);
                 pill.setBackground(shape);
                 pill.setTextColor(on ? 0xFF14213A : 0xFFFFFFFF);
-                if (on) slideTo(0);
+                if (on && whenHighlighted != null) whenHighlighted.run();
             }
         };
         pill.setOnFocusChangeListener(look);
@@ -359,7 +395,15 @@ public class MainActivity extends Activity {
             });
             tile.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View v) {
-                    if (item == settings) settingsMenu(); else tileMenu(item);
+                    if (item == settings) {
+                        settingsMenu();
+                    } else if (customizing) {
+                        tileMenu(item);
+                    } else {
+                        guard(new Runnable() {
+                            @Override public void run() { tileMenu(item); }
+                        });
+                    }
                     return true;
                 }
             });
@@ -617,7 +661,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (customizing) {
+        if (picker != null) {
+            if (mayClosePicker) closePicker(); else super.onBackPressed();
+        } else if (customizing) {
             setCustomizing(false);
         } else if (page.getTranslationY() < 0 && firstTile() != null) {
             firstTile().requestFocus();
@@ -627,26 +673,10 @@ public class MainActivity extends Activity {
     }
 
     private void rename(final Item item) {
-        final EditText box = new EditText(this);
-        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        box.setSingleLine();
-        box.setText(choices.name(item));
-        box.setSelectAllOnFocus(true);
-        box.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Name for " + item.label).setView(box)
-                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) {
-                        choices.setName(item, box.getText().toString().trim());
-                        place();
-                    }
-                })
-                .setNegativeButton("Cancel", null).show();
-        // The keyboard's check mark saves too.
-        box.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override public boolean onEditorAction(TextView v, int action, KeyEvent event) {
-                if (action != EditorInfo.IME_ACTION_DONE) return false;
-                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-                return true;
+        askText("Name for " + item.label, choices.name(item), new Typed() {
+            @Override public void typed(String text) {
+                choices.setName(item, text);
+                place();
             }
         });
     }
@@ -705,7 +735,7 @@ public class MainActivity extends Activity {
     // ---- The person's own photos, kept only in the app's private storage ----
 
     private File photoFolder() {
-        return new File(getFilesDir(), "photos");
+        return choices.photos;
     }
 
     private void deletePhoto(final File photo) {
@@ -1060,23 +1090,323 @@ public class MainActivity extends Activity {
     private void settingsMenu() {
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
+        if (profiles.all.size() > 1) {
+            labels.add("Switch profile");
+            actions.add(new Runnable() {
+                @Override public void run() { showPicker(true); }
+            });
+        }
         labels.add("Customize home");
-        actions.add(new Runnable() {
+        actions.add(guarded(new Runnable() {
             @Override public void run() { setCustomizing(true); }
-        });
+        }));
         labels.add("TV settings");
-        actions.add(new Runnable() {
+        actions.add(guarded(new Runnable() {
             @Override public void run() { start(new Intent(Settings.ACTION_SETTINGS)); }
-        });
+        }));
         labels.add("Scores");
-        actions.add(new Runnable() {
+        actions.add(guarded(new Runnable() {
             @Override public void run() { scoreSettings(); }
-        });
+        }));
+        labels.add("Profiles");
+        actions.add(guarded(new Runnable() {
+            @Override public void run() { profilesMenu(); }
+        }));
         labels.add("Updates");
-        actions.add(new Runnable() {
+        actions.add(guarded(new Runnable() {
             @Override public void run() { showUpdates(); }
-        });
+        }));
         menu("Settings", labels, actions);
+    }
+
+    // ---- Profiles ----
+
+    private Runnable guarded(final Runnable action) {
+        return new Runnable() {
+            @Override public void run() { guard(action); }
+        };
+    }
+
+    /** Asks for a PIN first if this profile isn't allowed to change things. */
+    private void guard(final Runnable action) {
+        if (!profiles.locked()) {
+            action.run();
+            return;
+        }
+        askPin("Enter a PIN to change this", new PinTyped() {
+            @Override public boolean typed(String pin) {
+                if (!profiles.anyoneHas(pin)) return false;
+                action.run();
+                return true;
+            }
+        });
+    }
+
+    private void showPicker(boolean mayClose) {
+        if (picker != null) return;
+        mayClosePicker = mayClose;
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setGravity(Gravity.CENTER);
+        screen.setBackgroundColor(0xFF0B1220);
+        TextView title = new TextView(this);
+        title.setText("Who's watching?");
+        style(title, 72, "sans-serif-medium");
+        screen.addView(title);
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, px(70), 0, px(60));
+        row.setClipToPadding(false);
+        screen.addView(row);
+        picker = screen;
+        root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+        // Keeps the highlight off the tiles behind the picker.
+        page.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        View current = null;
+        for (int i = 0; i < profiles.all.size(); i++) {
+            final Profiles.Profile profile = profiles.all.get(i);
+            View face = face(profile, i);
+            row.addView(face);
+            if (profile == profiles.current()) current = face;
+        }
+        if (current != null) current.requestFocus();
+    }
+
+    private View face(final Profiles.Profile profile, int index) {
+        final int[] colors = {0xFFB3262E, 0xFF2F6FB0, 0xFF2E8B57, 0xFF8A4FB0, 0xFFC27A1A, 0xFF3B8C94};
+        final int color = colors[index % colors.length];
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.setPadding(px(22), 0, px(22), 0);
+        final TextView letter = new TextView(this);
+        letter.setText(profile.name.substring(0, profile.name.offsetByCodePoints(0, 1)).toUpperCase());
+        style(letter, 110, "sans-serif-medium");
+        letter.setGravity(Gravity.CENTER);
+        letter.setContentDescription(profile.name);
+        letter.setFocusable(true);
+        letter.setClickable(true);
+        View.OnFocusChangeListener look = new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean on) {
+                GradientDrawable shape = new GradientDrawable();
+                shape.setCornerRadius(px(36));
+                shape.setColor(color);
+                if (on) shape.setStroke(px(9), 0xFFF3C24F);
+                letter.setBackground(shape);
+                letter.setAlpha(on ? 1 : 0.7f);
+            }
+        };
+        letter.setOnFocusChangeListener(look);
+        look.onFocusChange(letter, false);
+        letter.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { choose(profile); }
+        });
+        column.addView(letter, new LinearLayout.LayoutParams(px(220), px(220)));
+        TextView name = new TextView(this);
+        name.setText(profile.name);
+        style(name, 34, "sans-serif-medium");
+        name.setSingleLine();
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, px(18), 0, 0);
+        column.addView(name, new LinearLayout.LayoutParams(px(220), -2));
+        TextView pin = new TextView(this);
+        pin.setText(profile.pin.isEmpty() ? "" : "PIN");
+        style(pin, 25, "sans-serif");
+        pin.setTextColor(0xFFC3CFE4);
+        column.addView(pin);
+        return column;
+    }
+
+    private void choose(final Profiles.Profile profile) {
+        if (profile.pin.isEmpty()) {
+            use(profile);
+            return;
+        }
+        askPin("PIN for " + profile.name, new PinTyped() {
+            @Override public boolean typed(String pin) {
+                if (!pin.equals(profile.pin)) return false;
+                use(profile);
+                return true;
+            }
+        });
+    }
+
+    private void use(Profiles.Profile profile) {
+        askWho = false;
+        profiles.setCurrent(profile);
+        choices = new Choices(this, profile.id);
+        customizing = false;
+        closePicker();
+        showMode();
+        arrange();
+        showScores();
+        loadScores();
+        if (firstTile() != null) firstTile().requestFocus();
+    }
+
+    private void closePicker() {
+        root.removeView(picker);
+        picker = null;
+        page.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        if (firstTile() != null) firstTile().requestFocus();
+    }
+
+    private void profilesMenu() {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        for (final Profiles.Profile profile : profiles.all) {
+            labels.add(profile.name + (profile.pin.isEmpty() ? "" : " (PIN)"));
+            actions.add(new Runnable() {
+                @Override public void run() { profileMenu(profile); }
+            });
+        }
+        if (profiles.all.size() < Profiles.MOST) {
+            labels.add("Add profile");
+            actions.add(new Runnable() {
+                @Override public void run() { addProfile(); }
+            });
+        }
+        menu("Profiles", labels, actions);
+    }
+
+    private void addProfile() {
+        askText("Name for the new profile", "", new Typed() {
+            @Override public void typed(String text) {
+                if (text.isEmpty()) return;
+                profiles.add(text);
+                toast(text + " is added. To set it up, choose Switch profile in Settings.");
+                profilesMenu();
+            }
+        });
+    }
+
+    private void profileMenu(final Profiles.Profile profile) {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        labels.add("Rename");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                askText("Name for " + profile.name, profile.name, new Typed() {
+                    @Override public void typed(String text) {
+                        if (!text.isEmpty()) profile.name = text;
+                        profiles.save();
+                        profilesMenu();
+                    }
+                });
+            }
+        });
+        labels.add(profile.pin.isEmpty() ? "Set a PIN" : "Change PIN");
+        actions.add(new Runnable() {
+            @Override public void run() { newPin(profile); }
+        });
+        if (!profile.pin.isEmpty()) {
+            labels.add("Remove PIN");
+            actions.add(new Runnable() {
+                @Override public void run() {
+                    profile.pin = "";
+                    profiles.save();
+                    profilesMenu();
+                }
+            });
+        }
+        if (profile != profiles.current()) {
+            labels.add("Delete");
+            actions.add(new Runnable() {
+                @Override public void run() { deleteProfile(profile); }
+            });
+        }
+        menu(profile.name, labels, actions);
+    }
+
+    private void deleteProfile(final Profiles.Profile profile) {
+        new AlertDialog.Builder(this).setTitle("Delete " + profile.name + "?")
+                .setMessage("Its layout and photos are deleted from the TV.")
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        profiles.delete(profile);
+                        profilesMenu();
+                    }
+                })
+                .setNegativeButton("Keep", null).show();
+    }
+
+    private void newPin(final Profiles.Profile profile) {
+        askPin("New PIN for " + profile.name, new PinTyped() {
+            @Override public boolean typed(final String first) {
+                askPin("Enter the same PIN again", new PinTyped() {
+                    @Override public boolean typed(String second) {
+                        if (!second.equals(first)) return false;
+                        profile.pin = first;
+                        profiles.save();
+                        toast("PIN saved. Profiles without a PIN now need one to change settings.");
+                        return true;
+                    }
+                });
+                return true;
+            }
+        });
+    }
+
+    private interface PinTyped {
+        /** Returns false if the PIN is wrong. */
+        boolean typed(String pin);
+    }
+
+    /** A number pad for the remote's arrows. Number keys work too, on remotes that have them. */
+    private void askPin(String title, final PinTyped check) {
+        final StringBuilder typed = new StringBuilder();
+        LinearLayout pad = new LinearLayout(this);
+        pad.setOrientation(LinearLayout.VERTICAL);
+        pad.setGravity(Gravity.CENTER_HORIZONTAL);
+        pad.setPadding(px(40), px(20), px(40), px(30));
+        final TextView dots = new TextView(this);
+        style(dots, 44, "sans-serif-medium");
+        pad.addView(dots);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(pad).create();
+        final Typed press = new Typed() {
+            @Override public void typed(String key) {
+                if (key.equals("Clear")) typed.setLength(0); else typed.append(key);
+                boolean wrong = false;
+                if (typed.length() == 4) {
+                    if (check.typed(typed.toString())) {
+                        dialog.dismiss();
+                        return;
+                    }
+                    typed.setLength(0);
+                    wrong = true;
+                }
+                StringBuilder line = new StringBuilder();
+                for (int i = 0; i < 4; i++) line.append(i < typed.length() ? "\u25CF " : "\u25CB ");
+                dots.setText(wrong ? "Wrong PIN" : line.toString().trim());
+            }
+        };
+        View five = null;
+        for (String keys : new String[] {"1 2 3", "4 5 6", "7 8 9", "Clear 0"}) {
+            LinearLayout row = new LinearLayout(this);
+            for (final String key : keys.split(" ")) {
+                TextView button = button(key, new Runnable() {
+                    @Override public void run() { press.typed(key); }
+                }, null);
+                button.setPadding(0, 0, 0, 0);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(px(120), px(76));
+                params.setMargins(px(10), px(10), px(10), px(10));
+                row.addView(button, params);
+                if (key.equals("5")) five = button;
+            }
+            pad.addView(row, new LinearLayout.LayoutParams(px(420), -2));
+        }
+        press.typed("Clear");
+        dialog.setOnKeyListener(new DialogInterface.OnKeyListener() {
+            @Override public boolean onKey(DialogInterface d, int key, KeyEvent event) {
+                if (key < KeyEvent.KEYCODE_0 || key > KeyEvent.KEYCODE_9) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    press.typed(String.valueOf(key - KeyEvent.KEYCODE_0));
+                }
+                return true;
+            }
+        });
+        dialog.show();
+        five.requestFocus();
     }
 
     private void showUpdates() {
@@ -1101,6 +1431,34 @@ public class MainActivity extends Activity {
 
     private interface Picked {
         void picked(int index);
+    }
+
+    private interface Typed {
+        void typed(String text);
+    }
+
+    private void askText(String title, String text, final Typed typed) {
+        final EditText box = new EditText(this);
+        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        box.setSingleLine();
+        box.setText(text);
+        box.setSelectAllOnFocus(true);
+        box.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(box)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        typed.typed(box.getText().toString().trim());
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+        // The keyboard's check mark saves too, and so does Enter on a real keyboard.
+        box.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int action, KeyEvent event) {
+                if (action != EditorInfo.IME_ACTION_DONE && action != EditorInfo.IME_NULL) return false;
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                return true;
+            }
+        });
     }
 
     private void pick(String title, String[] names, final Picked picked) {

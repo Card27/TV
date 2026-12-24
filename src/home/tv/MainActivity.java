@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The home screen. Sizes and positions are on a 1920-wide grid, like the mockups; px() turns them into pixels.
@@ -41,6 +42,7 @@ public class MainActivity extends Activity {
     private static final int LEFT = 96, GAP = 24, ROW_GAP = 36;
     private static final int INPUT_COLUMNS = 4, INPUT_W = 414, INPUT_H = 212, SMALL_INPUT_H = 120;
     private static final int APP_COLUMNS = 6, APP_W = 268, APP_H = 150;
+    private static final int SCORES_Y = 376, SCORES_H = 186;
     private static final int INPUTS_Y = 604, APPS_Y = INPUTS_Y + INPUT_H + ROW_GAP;
     /** How far the page slides when the highlight first leaves the main rows. */
     private static final int FIRST_SLIDE = INPUTS_Y - 54;
@@ -76,6 +78,15 @@ public class MainActivity extends Activity {
         public void onInputUpdated(String id) { reloadSoon(); }
     };
 
+    private FrameLayout scoreRow;
+    private final Map<String, GameCard> cards = new HashMap<String, GameCard>();
+    private final Map<String, List<Scores.Game>> gamesByLeague = new HashMap<String, List<Scores.Game>>();
+    private String scoreProblem = "";
+    private boolean showing;
+    private final Runnable scoreTimer = new Runnable() {
+        @Override public void run() { loadScores(); }
+    };
+
     // ---- Starting and stopping ----
 
     @Override
@@ -90,7 +101,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        showing = true;
         load();
+        loadScores();
         TvInputManager manager = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         if (manager != null) manager.registerCallback(inputChanges, handler);
         Updater.onChange = new Runnable() {
@@ -102,6 +115,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        showing = false;
+        handler.removeCallbacks(scoreTimer);
         TvInputManager manager = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         if (manager != null) manager.unregisterCallback(inputChanges);
         handler.removeCallbacks(reload);
@@ -171,6 +186,10 @@ public class MainActivity extends Activity {
         customizeHelp = new TextView(this);
         style(customizeHelp, 32, "sans-serif");
         page.addView(customizeHelp, at(LEFT, 154, -2, -2));
+
+        scoreRow = new FrameLayout(this);
+        scoreRow.setClipChildren(false);
+        page.addView(scoreRow, at(0, SCORES_Y, -1, SCORES_H));
 
         homeBar = bar();
         homeBar.addView(pill("Customize", R.drawable.ic_pen, new Runnable() {
@@ -374,6 +393,7 @@ public class MainActivity extends Activity {
     private void showMode() {
         int home = customizing ? View.GONE : View.VISIBLE, custom = customizing ? View.VISIBLE : View.GONE;
         clock.setVisibility(home);
+        scoreRow.setVisibility(home);
         homeBar.setVisibility(home);
         customizeTitle.setVisibility(custom);
         customizeHelp.setVisibility(custom);
@@ -584,6 +604,230 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---- Scores ----
+
+    /** Fetches now, then again in a minute if a game is on, or in five if not. Stops when the screen is left. */
+    private void loadScores() {
+        handler.removeCallbacks(scoreTimer);
+        if (!choices.showScores()) {
+            gamesByLeague.clear();
+            showScores();
+            return;
+        }
+        if (sample) {
+            gamesByLeague.put("", Scores.samples());
+            showScores();
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final Map<String, List<Scores.Game>> found = new HashMap<String, List<Scores.Game>>();
+                String problem = "";
+                for (String league : new String[] {Scores.NFL, Scores.MLB}) {
+                    try {
+                        found.put(league, Scores.fetch(league));
+                    } catch (Exception e) {
+                        problem = "Couldn't get " + league + " scores: " + e.getMessage();
+                    }
+                }
+                final String said = problem;
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        if (!showing) return;
+                        // A league that failed keeps its last scores.
+                        gamesByLeague.putAll(found);
+                        scoreProblem = said;
+                        boolean live = showScores();
+                        handler.removeCallbacks(scoreTimer);
+                        handler.postDelayed(scoreTimer, live ? 60 * 1000 : 5 * 60 * 1000);
+                    }
+                });
+            }
+        }, "scores").start();
+    }
+
+    /** Draws the row. Returns whether any game is on. */
+    private boolean showScores() {
+        List<Scores.Game> all = new ArrayList<Scores.Game>();
+        for (List<Scores.Game> games : gamesByLeague.values()) all.addAll(games);
+        if (gamesByLeague.containsKey(Scores.NFL)) {
+            for (Scores.Game game : gamesByLeague.get(Scores.NFL)) game.local = Scores.Game.YES;
+            Scores.markLocal(gamesByLeague.get(Scores.NFL), choices.localTeam());
+        }
+        List<Scores.Game> live = Scores.live(all, choices.favoriteTeams(), choices.onlyFavorites());
+        Map<String, GameCard> old = new HashMap<String, GameCard>(cards);
+        boolean lostFocus = false;
+        cards.clear();
+        for (int i = 0; i < live.size(); i++) {
+            final Scores.Game game = live.get(i);
+            final int left = i * (INPUT_W + GAP);
+            GameCard card = old.remove(game.id);
+            FrameLayout.LayoutParams params = at(LEFT + left, 0, INPUT_W, SCORES_H);
+            if (card == null) {
+                card = new GameCard(this, u);
+                scoreRow.addView(card, params);
+            } else {
+                card.setLayoutParams(params);
+            }
+            cards.put(game.id, card);
+            card.set(game, channelText(game));
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { watchMenu(game); }
+            });
+            card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean on) {
+                    if (!on) return;
+                    slideTo(0);
+                    // Four fit. Going further right slides the row.
+                    int over = Math.max(0, left + INPUT_W - (1920 - 2 * LEFT));
+                    scoreRow.animate().translationX(-px(over)).setDuration(220).start();
+                }
+            });
+        }
+        for (GameCard gone : old.values()) {
+            lostFocus |= gone.isFocused();
+            scoreRow.removeView(gone);
+        }
+        if (live.size() <= INPUT_COLUMNS) scoreRow.setTranslationX(0);
+        if (lostFocus && firstTile() != null) firstTile().requestFocus();
+        return !live.isEmpty();
+    }
+
+    /** Such as "FOX 4", "FOX 4 or Ticket", "Sunday Ticket" or "Prime Video". */
+    private String channelText(Scores.Game game) {
+        if (game.antenna == null) return game.networks.isEmpty() ? "" : game.networks.get(0);
+        if (game.local == Scores.Game.NO) return "Sunday Ticket";
+        String station = (game.antenna + " " + choices.channel(game.antenna)).trim();
+        return game.local == Scores.Game.MAYBE ? station + " or Ticket" : station;
+    }
+
+    /** Ways to watch a game, from what is on this TV. */
+    private void watchMenu(Scores.Game game) {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        if (game.antenna != null && game.local != Scores.Game.NO) {
+            for (final Item item : foundInputs) {
+                if (!item.key.contains("Tuner") && !item.label.contains("Antenna")) continue;
+                String number = choices.channel(game.antenna);
+                labels.add(choices.name(item) + ": " + game.antenna + (number.isEmpty() ? "" : ", channel " + number));
+                actions.add(opener(item));
+                break;
+            }
+        }
+        for (Item app : foundApps) {
+            String name = app.label.toLowerCase();
+            // Sunday Ticket is on YouTube and YouTube TV.
+            boolean ticket = game.antenna != null && game.local != Scores.Game.YES
+                    && (name.equals("youtube") || name.equals("youtube tv"));
+            boolean carries = false;
+            for (String network : game.networks) {
+                String n = network.toLowerCase();
+                carries |= name.contains(n) || n.contains(name) || (n.startsWith("prime") && name.contains("prime video"));
+            }
+            if (ticket || carries) {
+                labels.add(app.label + (ticket ? ": Sunday Ticket" : ""));
+                actions.add(opener(app));
+            }
+        }
+        String title = game.away.shortName + " at " + game.home.shortName;
+        if (labels.isEmpty()) {
+            toast(game.networks.isEmpty() ? "No channel listed for " + title + "." : title + " is on " + game.networks.get(0) + ".");
+        } else {
+            menu(title, labels, actions);
+        }
+    }
+
+    private Runnable opener(final Item item) {
+        return new Runnable() {
+            @Override public void run() { open(item); }
+        };
+    }
+
+    private void scoreSettings() {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        final boolean on = choices.showScores(), only = choices.onlyFavorites();
+        labels.add(on ? "Turn scores off" : "Turn scores on");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                choices.setShowScores(!on);
+                loadScores();
+            }
+        });
+        labels.add("Favorite NFL teams");
+        actions.add(new Runnable() {
+            @Override public void run() { pickTeams("Favorite NFL teams", Scores.NFL_TEAMS); }
+        });
+        labels.add("Favorite MLB teams");
+        actions.add(new Runnable() {
+            @Override public void run() { pickTeams("Favorite MLB teams", Scores.MLB_TEAMS); }
+        });
+        labels.add(only ? "Show other games too" : "Show only favorite teams");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                choices.setOnlyFavorites(!only);
+                showScores();
+            }
+        });
+        labels.add("Local NFL team" + (choices.localTeam().isEmpty() ? "" : ": " + choices.localTeam()));
+        actions.add(new Runnable() {
+            @Override public void run() {
+                pick("Whose games do your local stations show?", Scores.NFL_TEAMS, new Picked() {
+                    @Override public void picked(int index) {
+                        choices.setLocalTeam(Scores.NFL_TEAMS[index]);
+                        showScores();
+                    }
+                });
+            }
+        });
+        labels.add("Antenna channel numbers");
+        actions.add(new Runnable() {
+            @Override public void run() { channelNumbers(); }
+        });
+        menu(scoreProblem.isEmpty() ? "Scores" : scoreProblem, labels, actions);
+    }
+
+    private void pickTeams(String title, final String[] teams) {
+        final Set<String> favorites = choices.favoriteTeams();
+        boolean[] ticked = new boolean[teams.length];
+        for (int i = 0; i < teams.length; i++) ticked[i] = favorites.contains(teams[i]);
+        new AlertDialog.Builder(this).setTitle(title)
+                .setMultiChoiceItems(teams, ticked, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override public void onClick(DialogInterface d, int which, boolean on) {
+                        if (on) favorites.add(teams[which]); else favorites.remove(teams[which]);
+                        choices.setFavoriteTeams(favorites); // Saved right away, so Back works too.
+                        showScores();
+                    }
+                })
+                .setPositiveButton("Done", null).show();
+    }
+
+    private void channelNumbers() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(px(48), px(16), px(48), 0);
+        final List<EditText> boxes = new ArrayList<EditText>();
+        for (String network : Scores.ANTENNA) {
+            EditText box = new EditText(this);
+            box.setHint(network + " channel, such as 5.1");
+            box.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            box.setSingleLine();
+            box.setText(choices.channel(network));
+            boxes.add(box);
+            form.addView(box);
+        }
+        new AlertDialog.Builder(this).setTitle("Antenna channels: CBS, FOX, NBC, ABC").setView(form)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        for (int i = 0; i < boxes.size(); i++) {
+                            choices.setChannel(Scores.ANTENNA.get(i), boxes.get(i).getText().toString().trim());
+                        }
+                        showScores();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
     // ---- Settings and updates ----
 
     private AlertDialog updateBox;
@@ -594,6 +838,10 @@ public class MainActivity extends Activity {
         labels.add("TV settings");
         actions.add(new Runnable() {
             @Override public void run() { start(new Intent(Settings.ACTION_SETTINGS)); }
+        });
+        labels.add("Scores");
+        actions.add(new Runnable() {
+            @Override public void run() { scoreSettings(); }
         });
         labels.add("Updates");
         actions.add(new Runnable() {

@@ -101,4 +101,48 @@ final class Choices {
     void setWallpaper(int index) {
         prefs.edit().putInt("wallpaper", index).apply();
     }
+
+    // ---- Scores ----
+
+    boolean showScores() {
+        return prefs.getBoolean("scores", true);
+    }
+
+    void setShowScores(boolean show) {
+        prefs.edit().putBoolean("scores", show).apply();
+    }
+
+    boolean onlyFavorites() {
+        return prefs.getBoolean("only_favorites", false);
+    }
+
+    void setOnlyFavorites(boolean only) {
+        prefs.edit().putBoolean("only_favorites", only).apply();
+    }
+
+    Set<String> favoriteTeams() {
+        return new HashSet<String>(prefs.getStringSet("favorite_teams", new HashSet<String>()));
+    }
+
+    void setFavoriteTeams(Set<String> teams) {
+        prefs.edit().putStringSet("favorite_teams", teams).apply();
+    }
+
+    /** The NFL team whose games the local stations always carry. Empty if not picked. */
+    String localTeam() {
+        return prefs.getString("local_team", "");
+    }
+
+    void setLocalTeam(String team) {
+        prefs.edit().putString("local_team", team).apply();
+    }
+
+    /** The antenna channel number of a network. Empty if not entered. */
+    String channel(String network) {
+        return prefs.getString("channel_" + network, "");
+    }
+
+    void setChannel(String network, String number) {
+        prefs.edit().putString("channel_" + network, number).apply();
+    }
 }

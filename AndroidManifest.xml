@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="home.tv">
     <!-- build.sh fills in the version number. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
-    <!-- INTERNET is used only by Updater.java, to fetch new versions from this repo's GitHub releases. -->
+    <!-- INTERNET is used by Updater.java, for new versions from this repo's GitHub releases, and Scores.java, for live scores from ESPN. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

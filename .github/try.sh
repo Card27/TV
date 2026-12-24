@@ -8,25 +8,15 @@ adb install out/tv.apk
 adb shell am start -W -n home.tv/.MainActivity > shots/start.txt; sleep 4; shot 00-no-inputs
 adb shell am force-stop home.tv
 adb shell am start -W -n home.tv/.MainActivity --ez sample true >> shots/start.txt; sleep 4; shot 01-home
-key $D; shot 02-apps
-key $D $D $D $D; shot 03-bottom
-key $BACK; shot 04-back-to-top
-key $U; shot 05-top-bar
-key $L $L $OK; shot 06-customize
-key $R $OK; shot 07-menu
-key $OK; shot 08-grabbed
-key $R $D; shot 09-moved
-key $U $OK; shot 10-dropped
-key $OK $D $D $OK; shot 11-rename
-adb shell input text "Mini"; shot 12-typed
-key 66; shot 13-entered
-key $BACK; shot 14-after-rename
-key $L $L $L $L $OK $D $D $D $D $OK; shot 15-hidden
-key $U $U $OK; shot 16-wallpaper-menu
-key $D $OK; shot 17-dusk
-key $BACK; shot 18-done
-adb shell am force-stop home.tv
-adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; shot 19-restarted
+key $U; shot 02-game
+key $R $R $R $R; shot 03-fifth-game
+key $L $L $L $L $OK; shot 04-watch
+key $BACK $U $R $OK; shot 05-settings
+key $D $OK; shot 06-scores
+key $D $OK; shot 07-teams
+key $D $OK; shot 08-ticked
+key $BACK; shot 09-back
+key $OK $D $D $D $D $D $OK; shot 10-channels
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -iE 'home\.tv|AndroidRuntime' | tail -200 > shots/log.txt
 adb shell dumpsys activity activities | grep -m3 -i resumed > shots/top.txt

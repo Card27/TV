@@ -1,6 +1,6 @@
 name: Try on a virtual TV
 
-# Runs the app on an Android TV emulator and puts screenshots on the branch "screens".
+# Runs the app on an Android TV emulator and puts screenshots on the branches "screens-app" and "screens-home".
 on:
   push:
     branches: [home-screen]
@@ -12,6 +12,10 @@ jobs:
   try:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, home]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -37,11 +41,11 @@ jobs:
       - name: Try it
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          bash .github/try.sh || true
+          bash .github/try-${{ matrix.part }}.sh || true
       - name: Save screenshots
         if: always()
         run: |
           mkdir -p shots; cp /tmp/emu.log shots/ || true
-          cd shots && git init -q && git checkout -q -b screens && git add -A
+          cd shots && git init -q && git checkout -q -b screens-${{ matrix.part }} && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screens
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screens-${{ matrix.part }}

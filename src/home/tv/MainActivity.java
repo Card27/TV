@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
@@ -81,12 +83,17 @@ public class MainActivity extends Activity {
     private boolean mayClosePicker;
     /** Still true after a restart of the screen. */
     private static boolean askWho;
-    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (profiles.all.size() < 2) return;
-            // Starting over also closes any menu that was left open.
-            askWho = true;
-            recreate();
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                // Starting over also closes any menu that was left open.
+                askWho = true;
+                recreate();
+            } else if (askWho && isHomeScreen()) {
+                // The TV may wake up in whatever app was open. Android lets the home screen come forward.
+                startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
         }
     };
     private boolean customizing;
@@ -130,12 +137,14 @@ public class MainActivity extends Activity {
         if (saved == null || profiles.awayLong()) askWho = true;
         buildPage();
         if (askWho && profiles.all.size() > 1) showPicker(false);
-        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        IntentFilter changes = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        changes.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(screen, changes);
     }
 
     @Override
     protected void onDestroy() {
-        unregisterReceiver(screenOff);
+        unregisterReceiver(screen);
         super.onDestroy();
     }
 
@@ -662,14 +671,40 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (picker != null) {
-            if (mayClosePicker) closePicker(); else super.onBackPressed();
+            if (mayClosePicker) closePicker(); else leave();
         } else if (customizing) {
             setCustomizing(false);
         } else if (page.getTranslationY() < 0 && firstTile() != null) {
             firstTile().requestFocus();
         } else {
-            super.onBackPressed();
+            leave();
         }
+    }
+
+    /** Back at the top closes the app, but there is nothing behind the home screen to go back to. */
+    private void leave() {
+        if (!isHomeScreen()) finish();
+    }
+
+    /** Whether the Home button opens this app. */
+    private boolean isHomeScreen() {
+        ResolveInfo home = getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return home != null && getPackageName().equals(home.activityInfo.packageName);
+    }
+
+    /** The Home button was pressed, here or in another app: go to the first tile. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (!intent.hasCategory(Intent.CATEGORY_HOME)) return;
+        if (picker != null) {
+            if (!mayClosePicker) return;
+            closePicker();
+        }
+        if (grabbed != null) drop(false);
+        if (customizing) setCustomizing(false);
+        else if (firstTile() != null) firstTile().requestFocus();
     }
 
     private void rename(final Item item) {

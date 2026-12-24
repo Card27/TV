@@ -32,4 +32,4 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/PhotoServer.java`, `QrCode.java`, `res/raw/photo.html`: the page for sending a photo from a phone
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates
 - `build.sh`: turns the source into an APK
-- `.github/try.sh`: runs the app on a virtual TV and takes screenshots, on pushes to the `home-screen` branch
+- `.github/try-app.sh`, `try-home.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch

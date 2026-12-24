@@ -3,9 +3,13 @@ mkdir -p shots
 exec >> shots/lights.txt 2>&1
 shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
-# Presses a key on the virtual TV's own keyboard. "input keyevent" skips the step where apps can catch a button.
+# Presses a key on the virtual TV's own keyboard, by its Linux number (63 is F5). "input keyevent" skips the step where
+# apps can catch a button. Writing to the keyboard takes root, which the virtual TV allows.
 press() {
-  echo "press $1: $(adb emu event send "EV_KEY:$1:1" EV_SYN:0:0 2>&1 | tr -d '\r\n') $(adb emu event send "EV_KEY:$1:0" EV_SYN:0:0 2>&1 | tr -d '\r\n')"
+  adb root >/dev/null; adb wait-for-device
+  K=$(adb shell getevent -lp | tr -d '\r' | awk '/add device/{d=$4} /AT Translated/{print d}')
+  echo "press $1 on $K as $(adb shell id -u)"
+  adb shell "sendevent $K 1 $1 1; sendevent $K 0 0 0; sendevent $K 1 $1 0; sendevent $K 0 0 0"
 }
 top() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
 # Force-stopping an app also takes away its access to the remote's buttons, so from then on it is closed with Back.
@@ -51,11 +55,11 @@ adb shell settings put secure accessibility_enabled 1
 sleep 3
 lights again; shot l07-set-up
 key 20 20 20 20 23; sleep 1; key 23; sleep 1; shot l08-press-a-button
-press KEY_F5; sleep 3; shot l08a-pressed; key 20 20 20 20 23; sleep 1; shot l09-button-added
+press 63; sleep 3; shot l08a-pressed; key 20 20 20 20 23; sleep 1; shot l09-button-added
 asked 1 "after setting up"
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2
-press KEY_F5; asked 3 "the button, in another app: should be one toggle"
-press KEY_F6; asked 2 "another button: should be nothing"
+press 63; asked 3 "the button, in another app: should be one toggle"
+press 64; asked 2 "another button: should be nothing"
 play 3; asked 3 "3 seconds in: should be nothing"
 asked 5 "8 seconds in: should be movie"
 play 2; asked 3 "paused: should be paused"
@@ -73,8 +77,8 @@ adb reboot; sleep 5
 timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 20
 echo "After a restart:"; adb shell dumpsys activity services home.tv | grep ServiceRecord
 play 3; asked 9 "playing after the restart: should be movie"
-press KEY_F5; asked 2 "the button after the restart: should be one toggle"
-adb shell getevent -lp | grep -E 'add device|name|KEY_F5'
+press 63; asked 2 "the button after the restart: should be one toggle"
+adb shell dumpsys accessibility | grep -iE -A3 'bound services|filter|home.tv' | head -40
 adb logcat -d | grep -iE 'home\.tv|accessib' | tail -40 > shots/log.txt
 echo "--- crashes"
 adb logcat -d -b crash

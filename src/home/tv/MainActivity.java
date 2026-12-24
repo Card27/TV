@@ -18,6 +18,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -522,8 +523,9 @@ public class MainActivity extends Activity {
         box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         box.setSingleLine();
         box.setText(choices.name(item));
-        box.selectAll();
-        new AlertDialog.Builder(this).setTitle("Name for " + item.label).setView(box)
+        box.setSelectAllOnFocus(true);
+        box.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Name for " + item.label).setView(box)
                 .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
                         choices.setName(item, box.getText().toString().trim());
@@ -531,6 +533,14 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Cancel", null).show();
+        // The keyboard's check mark saves too.
+        box.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int action, KeyEvent event) {
+                if (action != EditorInfo.IME_ACTION_DONE) return false;
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                return true;
+            }
+        });
     }
 
     private void iconMenu(final Item item) {

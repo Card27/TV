@@ -1,7 +1,8 @@
 # TV Home
 
-A custom home screen for a TCL QM7L Google TV. Right now it is a test build that lists the TV's
-apps and inputs and tries to switch inputs. It does not replace the current home screen.
+A custom home screen for a TCL QM7L Google TV. It shows the TV's inputs and
+apps over a wallpaper, and Customize changes the order, names, icons and wallpaper. For now it opens like any
+other app and does not replace the current home screen.
 
 ## How updates reach the TV
 
@@ -20,6 +21,9 @@ to be uninstalled from the TV before a new version can go on.
 
 - `AndroidManifest.xml`: the app's name, screens and permissions
 - `src/home/tv/MainActivity.java`: the main screen
-- `src/home/tv/InsideActivity.java`: shows an input inside the app
+- `src/home/tv/Sources.java`: asks the TV which inputs and apps it has
+- `src/home/tv/Choices.java`: saves what was picked in Customize
+- `src/home/tv/Tile.java`, `Wallpaper.java`: draw the tiles and the background
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates
 - `build.sh`: turns the source into an APK
+- `.github/try.sh`: runs the app on a virtual TV and takes screenshots, on pushes to the `home-screen` branch

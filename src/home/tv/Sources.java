@@ -67,7 +67,7 @@ final class Sources {
             } else if (input.getType() == TvInputInfo.TYPE_TUNER && id.contains("/HW")) {
                 // The antenna socket. Apps that offer channels are also "tuners", but have no hardware number.
                 items.add(new Item(id, true, name, "", null, false,
-                        view(TvContract.buildChannelsUriForInput(id)), view(TvContract.Channels.CONTENT_URI)));
+                        switchTo(id).setComponent(Antenna.TCL_PLAYER), view(TvContract.buildChannelsUriForInput(id)), view(TvContract.Channels.CONTENT_URI)));
             }
         }
         Collections.sort(items, new Comparator<Item>() {

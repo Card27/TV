@@ -448,15 +448,20 @@ public class MainActivity extends Activity {
     }
 
     private void open(Item item) {
-        for (Intent intent : item.open) {
+        if (!openFirst(item.open)) toast(choices.name(item) + " did not open.");
+    }
+
+    /** Tries each until one opens. */
+    private boolean openFirst(Intent[] ways) {
+        for (Intent intent : ways) {
             try {
                 startActivity(intent);
-                return;
+                return true;
             } catch (RuntimeException e) {
                 // Try the next way.
             }
         }
-        toast(choices.name(item) + " did not open.");
+        return false;
     }
 
     // ---- Customize ----
@@ -976,7 +981,7 @@ public class MainActivity extends Activity {
             cards.put(game.id, card);
             card.set(game, channelText(game));
             card.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { watchMenu(game); }
+                @Override public void onClick(View v) { watch(game); }
             });
             card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override public void onFocusChange(View v, boolean on) {
@@ -1006,46 +1011,89 @@ public class MainActivity extends Activity {
         return game.local == Scores.Game.MAYBE ? station + " or Ticket" : station;
     }
 
-    /** Ways to watch a game, from what is on this TV. */
-    private void watchMenu(Scores.Game game) {
+    /** Apps that stream what the local station is showing. */
+    private static final String[][] STATION_APPS = {
+        {"CBS", "paramount+"}, {"NBC", "peacock"}, {"FOX", "fox one"}, {"FOX", "fox sports"}, {"ABC", "espn"}};
+
+    /** Opens the game. With more than one way to watch it on this TV, asks which. */
+    private void watch(final Scores.Game game) {
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
-        if (game.antenna != null && game.local != Scores.Game.NO) {
+        boolean onStation = game.antenna != null && game.local != Scores.Game.NO;
+        String ifLocal = game.local == Scores.Game.MAYBE ? " (if it's shown here)" : "";
+        if (onStation) {
             for (final Item item : foundInputs) {
                 if (!item.key.contains("Tuner") && !item.label.contains("Antenna")) continue;
-                String number = choices.channel(game.antenna);
-                labels.add(choices.name(item) + ": " + game.antenna + (number.isEmpty() ? "" : ", channel " + number));
-                actions.add(opener(item));
+                final String number = choices.channel(game.antenna);
+                labels.add(choices.name(item) + ": " + (game.antenna + " " + number).trim() + ifLocal);
+                actions.add(new Runnable() {
+                    @Override public void run() { tune(item, game.antenna, number); }
+                });
                 break;
             }
         }
-        for (Item app : foundApps) {
+        for (final Item app : foundApps) {
+            // A game must not be a way around tiles that were hidden for a kid.
+            if (profiles.locked() && choices.hidden().contains(app.key)) continue;
             String name = app.label.toLowerCase();
-            // Sunday Ticket is on YouTube and YouTube TV.
-            boolean ticket = game.antenna != null && game.local != Scores.Game.YES
-                    && (name.equals("youtube") || name.equals("youtube tv"));
+            boolean ticket = game.antenna != null && game.local != Scores.Game.YES && name.equals("youtube");
+            boolean stationApp = false;
+            for (String[] pair : STATION_APPS) stationApp |= onStation && pair[0].equals(game.antenna) && name.startsWith(pair[1]);
             boolean carries = false;
             for (String network : game.networks) {
+                if (Scores.ANTENNA.contains(network)) continue;
                 String n = network.toLowerCase();
                 carries |= name.contains(n) || (name.length() > 2 && n.contains(name)) || (n.startsWith("prime") && name.contains("prime video"));
             }
-            if (ticket || carries) {
-                labels.add(app.label + (ticket ? ": Sunday Ticket" : ""));
-                actions.add(opener(app));
-            }
+            if (!ticket && !stationApp && !carries) continue;
+            labels.add(app.label + (ticket ? ": Sunday Ticket" : carries ? "" : ifLocal));
+            actions.add(new Runnable() {
+                @Override public void run() { open(app); }
+            });
         }
         String title = game.away.shortName + " at " + game.home.shortName;
-        if (labels.isEmpty()) {
-            toast(game.networks.isEmpty() ? "No channel listed for " + title + "." : title + " is on " + game.networks.get(0) + ".");
-        } else {
+        if (labels.size() > 1) {
             menu(title, labels, actions);
+        } else if (labels.size() == 1) {
+            actions.get(0).run();
+        } else {
+            toast(game.networks.isEmpty() ? "No channel listed for " + title + "."
+                    : title + " is on " + game.networks.get(0) + ", which isn't on this TV.");
         }
     }
 
-    private Runnable opener(final Item item) {
-        return new Runnable() {
-            @Override public void run() { open(item); }
+    /** What to do once Android has asked about the channel list. */
+    private Runnable afterAsking;
+
+    /** Opens the antenna on a channel, or just the antenna if the channel can't be found. */
+    private void tune(final Item input, final String network, final String number) {
+        if (number.isEmpty()) {
+            toast("To go straight to " + network + ", enter its channel number in Settings, Scores.");
+            open(input);
+            return;
+        }
+        final Runnable go = new Runnable() {
+            @Override public void run() {
+                Antenna channel = Antenna.find(MainActivity.this, input.key, number);
+                if (channel.open != null && openFirst(channel.open)) return;
+                toast(channel.problem + " Change to " + number + " with the remote.");
+                open(input);
+            }
         };
+        if (checkSelfPermission(Antenna.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            go.run();
+        } else {
+            afterAsking = go;
+            requestPermissions(new String[] {Antenna.PERMISSION}, 1);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        Runnable next = afterAsking;
+        afterAsking = null;
+        // Also when the answer was no: then the antenna opens without changing the channel.
+        if (next != null) next.run();
     }
 
     private void scoreSettings() {

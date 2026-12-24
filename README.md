@@ -1,7 +1,8 @@
 # TV Home
 
 A custom home screen for a TCL QM7L Google TV. It shows the TV's inputs and
-apps over a wallpaper, with NFL and MLB games above the inputs: live scores, and games that start within three hours. Settings, the last tile, has
+apps over a wallpaper, with NFL and MLB games above the inputs: live scores, and games that start within three hours. OK on a game
+opens the app or antenna channel it is on, and asks which if there is more than one. Settings, the last tile, has
 Customize, which changes the order, names, icons and wallpaper. Any tile can go in the main row or the rows below. Your
 own wallpaper photos are sent from a phone over the home Wi-Fi and stay on the TV. Profiles give each person their own layout, hidden tiles, wallpaper and teams, with an optional PIN.
 Hiding an app only takes its tile away; voice search can still open it. For now it opens like any
@@ -32,6 +33,7 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/PhotoServer.java`, `QrCode.java`, `res/raw/photo.html`: the page for sending a photo from a phone
 - `src/home/tv/Lights.java`, `res/raw/lights.html`: run Home Assistant's scenes, scripts and lights
 - `src/home/tv/PlaybackWatcher.java`, `Mood.java`, `ButtonWatcher.java`, `CheckLog.java`: notice playback in other apps and remote buttons, once allowed on the TV
+- `src/home/tv/Antenna.java`: finds a channel in the TV's channel list
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates
 - `build.sh`: turns the source into an APK
 - `.github/try-app.sh`, `try-home.sh`, `try-lights.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch

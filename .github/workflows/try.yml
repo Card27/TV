@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, home, lights]
+        part: [app, home, lights, games]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:

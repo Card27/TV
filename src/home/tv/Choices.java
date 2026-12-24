@@ -95,11 +95,11 @@ final class Choices {
     }
 
     int wallpaper() {
-        return prefs.getInt("wallpaper", 0);
+        return prefs.getInt("background", Wallpaper.PICTURE);
     }
 
     void setWallpaper(int index) {
-        prefs.edit().putInt("wallpaper", index).apply();
+        prefs.edit().putInt("background", index).apply();
     }
 
     // ---- Scores ----

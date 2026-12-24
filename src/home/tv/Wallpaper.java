@@ -1,16 +1,21 @@
 package home.tv;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.view.View;
 
 import java.util.Random;
 
-/** Draws the mountain scene, on a 1920-wide grid that is scaled to the screen. */
+/** Draws the background: a picture, or a mountain scene on a 1920-wide grid that is scaled to the screen. */
 final class Wallpaper extends View {
-    static final String[] NAMES = {"Night", "Dusk", "Forest", "Black"};
+    static final String[] NAMES = {"City monster", "Night", "Dusk", "Forest", "Black"};
+    /** The scene that is a picture. The ones after it are drawn in COLORS. */
+    static final int PICTURE = 0;
     // Sky, far mountains, near mountains, ground, moon
     private static final int[][] COLORS = {
         {0xFF1B2B4B, 0xFF2F4672, 0xFF223558, 0xFF14213A, 0xFFF3E3BD},
@@ -18,11 +23,12 @@ final class Wallpaper extends View {
         {0xFF12332B, 0xFF245445, 0xFF1A4036, 0xFF0F241D, 0xFFE9E6C8},
         {0xFF000000, 0xFF1C1C1C, 0xFF101010, 0xFF000000, 0xFF8C8C8C}};
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path far = ridge(640, 210, 500, 340, 580, 560, 390, 760, 560, 900, 480, 1120, 640, 1330, 470, 1500, 590, 1690, 440, 1920, 600);
     private final Path near = ridge(760, 260, 610, 470, 720, 700, 580, 980, 750, 1240, 620, 1480, 740, 1720, 630, 1920, 720);
     private final Path ground = new Path();
     private final float[] stars = new float[3 * 70];
+    private Bitmap picture;
     private int scene;
     private float dim;
 
@@ -56,17 +62,31 @@ final class Wallpaper extends View {
     }
 
     void show(int scene, boolean dimmed) {
-        this.scene = scene >= 0 && scene < COLORS.length ? scene : 0;
+        this.scene = scene >= 0 && scene < NAMES.length ? scene : PICTURE;
+        if (this.scene != PICTURE) picture = null;
+        else if (picture == null) picture = BitmapFactory.decodeResource(getResources(), R.drawable.city_monster);
         dim = dimmed ? 0.45f : 0;
         invalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        int[] color = COLORS[scene];
         float scale = getWidth() / 1920f;
         canvas.scale(scale, scale);
         float bottom = getHeight() / scale;
+        if (picture != null) {
+            paint.setColor(0xFF000000);
+            canvas.drawBitmap(picture, null, new RectF(0, 0, 1920, 1080), paint);
+        } else {
+            drawMountains(canvas, COLORS[Math.max(0, scene - 1)], bottom);
+        }
+        if (dim > 0) {
+            fill(0x0A1222 | (Math.round(dim * 255) << 24));
+            canvas.drawRect(0, 0, 1920, bottom, paint);
+        }
+    }
+
+    private void drawMountains(Canvas canvas, int[] color, float bottom) {
         fill(color[0]);
         canvas.drawRect(0, 0, 1920, 1100, paint);
         fill(0xFFC9D6F0);
@@ -80,10 +100,6 @@ final class Wallpaper extends View {
         fill(color[3]);
         canvas.drawPath(ground, paint);
         canvas.drawRect(0, 1090, 1920, bottom, paint);
-        if (dim > 0) {
-            fill(0x0A1222 | (Math.round(dim * 255) << 24));
-            canvas.drawRect(0, 0, 1920, bottom, paint);
-        }
     }
 
     private void fill(int color) {

@@ -358,6 +358,9 @@ public class MainActivity extends Activity {
 
     private void slideTo(int units) {
         page.animate().translationY(-px(units)).setDuration(220).start();
+        // The picture stays put while the tiles slide over it. The drawn scenes slide along.
+        boolean still = choices.wallpaper() == Wallpaper.PICTURE;
+        wallpaper.animate().translationY(still ? px(units) : 0).setDuration(220).start();
     }
 
     private void open(Item item) {
@@ -392,6 +395,12 @@ public class MainActivity extends Activity {
                 ? "Pick a tile and press OK to change it."
                 : "Arrows move " + choices.name(grabbed) + ". OK drops it. Back cancels.");
         wallpaper.show(choices.wallpaper(), customizing);
+        // The monster's head fills the top, so the clock goes in the empty sky below its snout.
+        ((FrameLayout.LayoutParams) clock.getLayoutParams()).topMargin =
+                px(choices.wallpaper() == Wallpaper.PICTURE ? 190 : 50);
+        clock.requestLayout();
+        wallpaper.animate().cancel();
+        wallpaper.setTranslationY(choices.wallpaper() == Wallpaper.PICTURE ? -page.getTranslationY() : 0);
     }
 
     private void tileMenu(final Item item) {

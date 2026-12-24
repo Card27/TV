@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect the TV to Home Assistant</title>
+<style>
+  body { margin: 0 auto; padding: 24px; max-width: 640px; background: #101a2e; color: #fff; font: 18px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 26px; margin: 8px 0 16px; }
+  label { display: block; margin: 16px 0 6px; }
+  input { box-sizing: border-box; width: 100%; padding: 14px; border: 0; border-radius: 10px; font: 18px system-ui, sans-serif; }
+  button { display: block; width: 100%; padding: 16px; margin: 24px 0 16px; border: 0; border-radius: 14px;
+    background: #f3c24f; color: #14213a; font: 600 19px system-ui, sans-serif; }
+  button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<h1>Connect the TV to Home Assistant</h1>
+<form id="form">
+  <label for="address">Home Assistant's address, such as 192.168.1.50</label>
+  <input id="address" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+  <label for="token">Long-lived access token</label>
+  <input id="token" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" required>
+  <button id="send">Connect</button>
+</form>
+<p id="status" role="status">Both go straight to the TV over your Wi-Fi and stay on it.</p>
+<script>
+const $ = id => document.getElementById(id);
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('send').disabled = true;
+  $('status').textContent = 'The TV is trying it…';
+  try {
+    const answer = await fetch(location.pathname, { method: 'POST',
+      body: JSON.stringify({ address: $('address').value, token: $('token').value }) });
+    if (!answer.ok) throw new Error(await answer.text());
+    $('form').hidden = true;
+    $('status').textContent = 'Connected. Go on with the TV.';
+  } catch (e) {
+    $('send').disabled = false;
+    $('status').textContent = e instanceof TypeError
+      ? 'Couldn\'t reach the TV. Check that the code is still on its screen.' : e.message;
+  }
+};
+</script>
+</body>
+</html>

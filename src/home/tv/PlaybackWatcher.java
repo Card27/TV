@@ -21,6 +21,7 @@ public class PlaybackWatcher extends NotificationListenerService {
     static boolean on;
 
     private final Handler handler = new Handler();
+    private Mood mood;
     private MediaSessionManager manager;
     private final List<Session> sessions = new ArrayList<Session>();
     private final MediaSessionManager.OnActiveSessionsChangedListener changes =
@@ -28,7 +29,7 @@ public class PlaybackWatcher extends NotificationListenerService {
         @Override public void onActiveSessionsChanged(List<MediaController> now) { watch(now); }
     };
 
-    private static final class Session extends MediaController.Callback {
+    private final class Session extends MediaController.Callback {
         final MediaController controller;
         String last = "";
 
@@ -42,6 +43,7 @@ public class PlaybackWatcher extends NotificationListenerService {
         void note() {
             PlaybackState state = controller.getPlaybackState();
             MediaMetadata about = controller.getMetadata();
+            mood.heard(controller.getSessionToken(), controller.getPackageName(), moment(state));
             long length = about == null ? 0 : about.getLong(MediaMetadata.METADATA_KEY_DURATION);
             String text = controller.getPackageName() + ": " + name(state)
                     + (length > 0 ? ", " + Math.max(1, length / 60000) + " min long" : ", no length given");
@@ -51,7 +53,19 @@ public class PlaybackWatcher extends NotificationListenerService {
             CheckLog.playback(text);
         }
 
-        private static String name(PlaybackState state) {
+        private String moment(PlaybackState state) {
+            if (state == null) return Lights.STOPPED;
+            switch (state.getState()) {
+                case PlaybackState.STATE_PLAYING: return Lights.PLAYING;
+                case PlaybackState.STATE_PAUSED: return Lights.PAUSED;
+                case PlaybackState.STATE_NONE:
+                case PlaybackState.STATE_STOPPED:
+                case PlaybackState.STATE_ERROR: return Lights.STOPPED;
+                default: return null;
+            }
+        }
+
+        private String name(PlaybackState state) {
             if (state == null) return "nothing";
             switch (state.getState()) {
                 case PlaybackState.STATE_PLAYING: return "playing";
@@ -62,6 +76,12 @@ public class PlaybackWatcher extends NotificationListenerService {
                 default: return "state " + state.getState();
             }
         }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        mood = new Mood(this);
     }
 
     @Override
@@ -87,6 +107,7 @@ public class PlaybackWatcher extends NotificationListenerService {
     @Override
     public void onDestroy() {
         stop();
+        mood.stop();
         super.onDestroy();
     }
 
@@ -115,6 +136,7 @@ public class PlaybackWatcher extends NotificationListenerService {
         for (Session session : gone) {
             session.controller.unregisterCallback(session);
             sessions.remove(session);
+            mood.heard(session.controller.getSessionToken(), session.controller.getPackageName(), Lights.STOPPED);
             if (now != null) CheckLog.playback(session.controller.getPackageName() + ": closed");
         }
     }

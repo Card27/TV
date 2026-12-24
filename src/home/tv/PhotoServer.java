@@ -15,13 +15,13 @@ import java.security.SecureRandom;
 import java.util.Collections;
 
 /**
- * A tiny web server for sending a photo from a phone on the same Wi-Fi. It runs only while the QR code is on screen.
+ * A tiny web server for sending a photo, or the lights' settings, from a phone on the same Wi-Fi. It runs only while the QR code is on screen.
  * The address holds a random code, so another device on the network can't send anything without seeing the screen.
  */
 final class PhotoServer {
     interface Receiver {
-        /** Saves the picture. Returns false if it isn't one. Called off the main thread. */
-        boolean receive(byte[] picture);
+        /** Saves what the page sent. Returns null, or what is wrong with it. Called off the main thread. */
+        String receive(byte[] sent);
     }
 
     private static final int PORT = 8765, MAX_BYTES = 12 * 1024 * 1024, MAX_HEAD = 16 * 1024;
@@ -130,15 +130,15 @@ final class PhotoServer {
         } else if (!first[0].equals("POST") || length <= 0 || length > MAX_BYTES) {
             reply(out, "400 Bad Request", "text/plain", "The TV can't use that file.".getBytes(StandardCharsets.UTF_8));
         } else {
-            byte[] picture = new byte[(int) length];
-            for (int at = 0; at < picture.length; ) {
-                int read = in.read(picture, at, picture.length - at);
+            byte[] sent = new byte[(int) length];
+            for (int at = 0; at < sent.length; ) {
+                int read = in.read(sent, at, sent.length - at);
                 if (read < 0) return;
                 at += read;
             }
-            boolean saved = receiver.receive(picture);
-            reply(out, saved ? "200 OK" : "400 Bad Request", "text/plain",
-                    (saved ? "Saved" : "The TV can't use that file.").getBytes(StandardCharsets.UTF_8));
+            String problem = receiver.receive(sent);
+            reply(out, problem == null ? "200 OK" : "400 Bad Request", "text/plain",
+                    (problem == null ? "Saved" : problem).getBytes(StandardCharsets.UTF_8));
         }
     }
 

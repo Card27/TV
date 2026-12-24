@@ -34,11 +34,15 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -785,13 +789,19 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Keep", null).show();
     }
 
-    /** Shows a QR code that opens a page, served by this TV, for sending a photo from a phone. */
     private void addPhoto() {
+        phonePage("Add photo", R.raw.photo, new PhotoServer.Receiver() {
+            @Override public String receive(byte[] picture) {
+                return savePhoto(picture) ? null : "The TV can't use that file.";
+            }
+        });
+    }
+
+    /** Shows a QR code that opens a page, served by this TV, for sending something from a phone. */
+    private void phonePage(String title, int page, PhotoServer.Receiver receiver) {
         final PhotoServer server;
         try {
-            server = new PhotoServer(readAll(getResources().openRawResource(R.raw.photo)), new PhotoServer.Receiver() {
-                @Override public boolean receive(byte[] picture) { return savePhoto(picture); }
-            });
+            server = new PhotoServer(readAll(getResources().openRawResource(page)), receiver);
         } catch (IOException e) {
             toast("The TV is not on a home network, so a phone can't reach it.");
             return;
@@ -808,7 +818,7 @@ public class MainActivity extends Activity {
         help.setText("Scan this with your phone's camera. The phone must be on the same Wi-Fi as the TV.\n\n"
                 + "Or type this address in the phone's browser:\n" + server.address);
         box.addView(help, new LinearLayout.LayoutParams(0, -2, 1));
-        photoBox = new AlertDialog.Builder(this).setTitle("Add photo").setView(box)
+        photoBox = new AlertDialog.Builder(this).setTitle(title).setView(box)
                 .setNegativeButton("Cancel", null).create();
         photoBox.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override public void onDismiss(DialogInterface d) { server.stop(); }
@@ -1118,6 +1128,161 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    // ---- Lights ----
+
+    private void lightSettings() {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        if (Lights.connected(this)) {
+            addMoment(labels, actions, "When something plays", Lights.PLAYING);
+            addMoment(labels, actions, "When it's paused", Lights.PAUSED);
+            addMoment(labels, actions, "When it's over", Lights.STOPPED);
+            labels.add("Apps that change the lights: " + Lights.apps(this).size());
+            actions.add(new Runnable() {
+                @Override public void run() { pickLightApps(); }
+            });
+            labels.add("Remote buttons: " + Lights.buttons(this).size());
+            actions.add(new Runnable() {
+                @Override public void run() { lightButtons(); }
+            });
+        }
+        labels.add("Playback and button check");
+        actions.add(new Runnable() {
+            @Override public void run() { showCheck(); }
+        });
+        final boolean connected = Lights.connected(this);
+        labels.add(connected ? "Disconnect from Home Assistant" : "Connect to Home Assistant");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                if (connected) Lights.disconnect(MainActivity.this); else connectLights();
+            }
+        });
+        menu("Lights", labels, actions);
+    }
+
+    private void addMoment(List<String> labels, List<Runnable> actions, String title, final String when) {
+        Lights.Action chosen = Lights.chosen(this, when);
+        labels.add(title + ": " + (chosen == null ? "nothing" : chosen.name));
+        actions.add(new Runnable() {
+            @Override public void run() {
+                pickAction(when, new Runnable() {
+                    @Override public void run() { lightSettings(); }
+                });
+            }
+        });
+    }
+
+    private void connectLights() {
+        phonePage("Connect to Home Assistant", R.raw.lights, new PhotoServer.Receiver() {
+            @Override public String receive(byte[] sent) {
+                String problem;
+                try {
+                    JSONObject typed = new JSONObject(new String(sent, StandardCharsets.UTF_8));
+                    problem = Lights.connect(MainActivity.this, typed.getString("address"), typed.getString("token"));
+                } catch (JSONException e) {
+                    problem = "The TV can't use that.";
+                }
+                if (problem == null) handler.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (isDestroyed() || photoBox == null || !photoBox.isShowing()) return;
+                        photoBox.dismiss();
+                        lightSettings();
+                    }
+                }, 500); // The phone gets its answer before the page goes away.
+                return problem;
+            }
+        });
+    }
+
+    /** Asks Home Assistant what there is and saves the one that is picked. */
+    private void pickAction(final String when, final Runnable after) {
+        Lights.list(this, new Lights.Result<List<Lights.Action>>() {
+            @Override public void done(final List<Lights.Action> found, String problem) {
+                if (isDestroyed() || !showing) return;
+                if (problem != null) {
+                    toast(problem);
+                    return;
+                }
+                String[] names = new String[found.size() + 1];
+                names[0] = "Nothing";
+                for (int i = 0; i < found.size(); i++) names[i + 1] = found.get(i).name;
+                pick("What should happen?", names, new Picked() {
+                    @Override public void picked(int index) {
+                        Lights.choose(MainActivity.this, when, index == 0 ? null : found.get(index - 1));
+                        after.run();
+                    }
+                });
+            }
+        });
+    }
+
+    private void pickLightApps() {
+        final Set<String> picked = Lights.apps(this);
+        final List<String> packages = new ArrayList<String>();
+        List<String> names = new ArrayList<String>();
+        for (Item item : foundApps) {
+            packages.add(item.key); // For apps, the package name.
+            names.add(choices.name(item));
+        }
+        boolean[] ticked = new boolean[packages.size()];
+        for (int i = 0; i < ticked.length; i++) ticked[i] = picked.contains(packages.get(i));
+        new AlertDialog.Builder(this).setTitle("Apps that change the lights")
+                .setMultiChoiceItems(names.toArray(new String[0]), ticked, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override public void onClick(DialogInterface d, int which, boolean on) {
+                        if (on) picked.add(packages.get(which)); else picked.remove(packages.get(which));
+                        Lights.setApps(MainActivity.this, picked);
+                    }
+                })
+                .setPositiveButton("Done", null).show();
+    }
+
+    private void lightButtons() {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        for (final String key : Lights.buttons(this)) {
+            labels.add(buttonName(key) + ": " + Lights.chosen(this, key).name);
+            actions.add(new Runnable() {
+                @Override public void run() { pickForButton(key); }
+            });
+        }
+        labels.add("Add a button");
+        actions.add(new Runnable() {
+            @Override public void run() { addButton(); }
+        });
+        menu("Remote buttons", labels, actions);
+    }
+
+    private static String buttonName(String key) {
+        if (key.startsWith("button_scan_")) return "Button " + key.substring(12);
+        return KeyEvent.keyCodeToString(Integer.parseInt(key.substring(7))).replace("KEYCODE_", "").replace('_', ' ');
+    }
+
+    private void pickForButton(String key) {
+        pickAction(key, new Runnable() {
+            @Override public void run() { lightButtons(); }
+        });
+    }
+
+    private void addButton() {
+        if (!ButtonWatcher.on) {
+            toast("The TV doesn't let TV Home see the remote yet.");
+            return;
+        }
+        final AlertDialog box = new AlertDialog.Builder(this).setTitle("Press the button to use")
+                .setMessage("It will only control the lights from then on. Arrows, OK, Back, Home and Power can't be used.")
+                .setNegativeButton("Cancel", null).create();
+        box.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) { ButtonWatcher.next = null; }
+        });
+        ButtonWatcher.next = new ButtonWatcher.Listener() {
+            @Override public void pressed(String key, String name) {
+                box.dismiss();
+                if (!isDestroyed()) pickForButton(key);
+            }
+        };
+        box.show();
+    }
+
     // ---- Settings and updates ----
 
     private AlertDialog updateBox;
@@ -1151,9 +1316,9 @@ public class MainActivity extends Activity {
         actions.add(guarded(new Runnable() {
             @Override public void run() { showUpdates(); }
         }));
-        labels.add("Playback and button check");
+        labels.add("Lights");
         actions.add(guarded(new Runnable() {
-            @Override public void run() { showCheck(); }
+            @Override public void run() { lightSettings(); }
         }));
         menu("Settings", labels, actions);
     }

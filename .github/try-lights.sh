@@ -1,25 +1,71 @@
-# Checks the playback and button watchers: off at first, then allowed the way it is done on the real TV.
+# Tries the lights against a stand-in for Home Assistant and a stand-in for a video app. Results go in lights.txt.
 mkdir -p shots
 exec >> shots/lights.txt 2>&1
 shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
-check() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample true; sleep 4; key 20 20 20 20 23 20 20 20 20 20 23; }
+top() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
+# Settings is the last tile and Lights the last line in it.
+lights() { top; key 20 20 20 20 23 20 20 20 20 20 23; }
+play() { adb shell am start -n test.player/.Player --ei state "$1" >/dev/null; }
+asked() { sleep "$1"; echo "--- $2"; tail -n +$((SEEN + 1)) shots/asked.txt; SEEN=$(wc -l < shots/asked.txt); }
+SEEN=0
+
+python3 .github/fake-home-assistant.py > shots/asked.txt 2>&1 &
+(cd .github/player && mkdir -p /tmp/p && J=/usr/lib/android-sdk/platforms/android-23/android.jar
+  javac -nowarn --release 8 -cp $J -d /tmp/p src/test/player/Player.java
+  dalvik-exchange --dex --min-sdk-version=26 --output=/tmp/classes.dex /tmp/p
+  aapt package -f -M AndroidManifest.xml -I $J -F /tmp/p.apk && cd /tmp && aapt add p.apk classes.dex
+  zipalign -f 4 p.apk pa.apk && apksigner sign --ks /tmp/k --ks-pass pass:android --min-sdk-version 26 pa.apk)
 adb logcat -c
-adb install out/tv.apk
-check; shot l1-not-allowed
+adb install out/tv.apk; adb install /tmp/pa.apk
+
+lights; shot l01-not-connected
+key 20 23; sleep 1; shot l02-connect
+adb shell uiautomator dump /sdcard/window.xml >/dev/null
+address=$(adb shell cat /sdcard/window.xml | grep -o 'http://[0-9.:]*/[a-z0-9]*' | head -1)
+adb forward tcp:8765 tcp:8765
+page="http://127.0.0.1:8765/${address##*/}"
+send() { curl -s -w ' %{http_code}\n' -d "$1" "$page"; }
+curl -s "$page" | grep '<title>'
+send junk
+send '{"address":"10.0.2.2","token":"bad"}'
+send '{"address":"10.0.2.2:9","token":"good-token"}'
+send '{"address":"10.0.2.2","token":"good-token"}'
+asked 0 "connecting"; shot l03-connected
+key 23; sleep 2; shot l04-choices; key 20 20 23 # Movie
+sleep 1; key 20 23; sleep 2; key 20 20 20 23 # Paused
+sleep 1; key 20 20 23; sleep 2; key 20 23 # Lights normal
+sleep 1; key 20 20 20 23; shot l05-apps
+# Tick every app, so the stand-in is one of them.
+for i in 1 2 3 4 5 6 7 8; do key 23 20; done; shot l06-apps-ticked
+
 adb shell cmd notification allow_listener home.tv/home.tv.PlaybackWatcher
 adb shell settings put secure enabled_accessibility_services home.tv/home.tv.ButtonWatcher
 adb shell settings put secure accessibility_enabled 1
 sleep 3
-adb shell am start -W -n home.tv/.MainActivity; sleep 2; shot l2-allowed
-key 183 184 85 172; shot l3-buttons
-adb shell dumpsys accessibility | grep -iE 'home\.tv|Bound services' | head
-adb shell dumpsys notification | grep -i 'home\.tv' | head -5
-adb shell pm list packages | grep -iE 'youtube|media|music'
+lights; shot l07-set-up
+key 20 20 20 20 23; sleep 1; key 23; sleep 1; shot l08-press-a-button
+key 184; sleep 2; key 20 20 20 20 23; sleep 1; shot l09-button-added
+asked 1 "after setting up"
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2
+key 184; asked 3 "the button, in another app: should be one toggle"
+key 183; asked 2 "another button: should be nothing"
+play 3; asked 3 "3 seconds in: should be nothing"
+asked 5 "8 seconds in: should be movie"
+play 2; asked 3 "paused: should be paused"
+play 3; asked 7 "playing again: should be movie"
+play 1; asked 5 "stopped: should be normal"
+play 3; sleep 2; play 1; asked 6 "a 2 second preview: should be nothing"
+play 3; asked 7 "playing: should be movie"
+adb shell am force-stop test.player; asked 5 "closed: should be normal"
+top; key 20 20 20 20 23 20 20 20 20 20 23 20 20 20 20 20 23; shot l10-check
+
 # The watchers have to come back by themselves after an update and after a restart.
-adb install -r out/tv.apk; sleep 5
-echo "After an update: $(adb shell dumpsys activity services home.tv | grep -c ServiceRecord) running"
+adb install -r out/tv.apk; sleep 8
+echo "After an update:"; adb shell dumpsys activity services home.tv | grep ServiceRecord
 adb reboot; sleep 5
 timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 20
-echo "After a restart: $(adb shell dumpsys activity services home.tv | grep -c ServiceRecord) running"
+echo "After a restart:"; adb shell dumpsys activity services home.tv | grep ServiceRecord
+play 3; asked 9 "playing after the restart: should be movie"
+echo "--- crashes"
 adb logcat -d -b crash

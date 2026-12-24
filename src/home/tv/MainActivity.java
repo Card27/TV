@@ -1152,11 +1152,11 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("Who's watching?");
         style(title, 72, "sans-serif-medium");
-        screen.addView(title);
+        screen.addView(title, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout row = new LinearLayout(this);
         row.setPadding(0, px(70), 0, px(60));
         row.setClipToPadding(false);
-        screen.addView(row);
+        screen.addView(row, new LinearLayout.LayoutParams(-2, -2));
         picker = screen;
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         // Keeps the highlight off the tiles behind the picker.
@@ -1213,7 +1213,7 @@ public class MainActivity extends Activity {
         pin.setText(profile.pin.isEmpty() ? "" : "PIN");
         style(pin, 25, "sans-serif");
         pin.setTextColor(0xFFC3CFE4);
-        column.addView(pin);
+        column.addView(pin, new LinearLayout.LayoutParams(-2, -2));
         return column;
     }
 
@@ -1361,7 +1361,7 @@ public class MainActivity extends Activity {
         pad.setPadding(px(40), px(20), px(40), px(30));
         final TextView dots = new TextView(this);
         style(dots, 44, "sans-serif-medium");
-        pad.addView(dots);
+        pad.addView(dots, new LinearLayout.LayoutParams(-2, -2));
         final AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(pad).create();
         final Typed press = new Typed() {
             @Override public void typed(String key) {

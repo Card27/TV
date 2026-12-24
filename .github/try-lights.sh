@@ -4,8 +4,10 @@ exec >> shots/lights.txt 2>&1
 shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
 top() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
+# Force-stopping an app also takes away its access to the remote's buttons, so from then on it is closed with Back.
+again() { key 4 4 4; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
 # Settings is the last tile and Lights the last line in it.
-lights() { top; key 20 20 20 20 23 20 20 20 20 20 23; }
+lights() { $1; key 20 20 20 20 23 20 20 20 20 20 23; }
 play() { adb shell am start -n test.player/.Player --ei state "$1" >/dev/null; }
 asked() { sleep "$1"; echo "--- $2"; tail -n +$((SEEN + 1)) shots/asked.txt; SEEN=$(wc -l < shots/asked.txt); }
 SEEN=0
@@ -19,7 +21,7 @@ python3 .github/fake-home-assistant.py > shots/asked.txt 2>&1 &
 adb logcat -c
 adb install out/tv.apk; adb install /tmp/pa.apk
 
-lights; shot l01-not-connected
+lights top; shot l01-not-connected
 key 20 23; sleep 1; shot l02-connect
 adb shell uiautomator dump /sdcard/window.xml >/dev/null
 address=$(adb shell cat /sdcard/window.xml | grep -o 'http://[0-9.:]*/[a-z0-9]*' | head -1)
@@ -43,7 +45,7 @@ adb shell cmd notification allow_listener home.tv/home.tv.PlaybackWatcher
 adb shell settings put secure enabled_accessibility_services home.tv/home.tv.ButtonWatcher
 adb shell settings put secure accessibility_enabled 1
 sleep 3
-lights; shot l07-set-up
+lights again; shot l07-set-up
 key 20 20 20 20 23; sleep 1; key 23; sleep 1; shot l08-press-a-button
 key 184; sleep 2; key 20 20 20 20 23; sleep 1; shot l09-button-added
 asked 1 "after setting up"
@@ -58,7 +60,7 @@ play 1; asked 5 "stopped: should be normal"
 play 3; sleep 2; play 1; asked 6 "a 2 second preview: should be nothing"
 play 3; asked 7 "playing: should be movie"
 adb shell am force-stop test.player; asked 5 "closed: should be normal"
-top; key 20 20 20 20 23 20 20 20 20 20 23 20 20 20 20 20 23; shot l10-check
+lights again; key 20 20 20 20 20 23; shot l10-check
 
 # The watchers have to come back by themselves after an update and after a restart.
 adb install -r out/tv.apk; sleep 8
@@ -67,5 +69,6 @@ adb reboot; sleep 5
 timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 20
 echo "After a restart:"; adb shell dumpsys activity services home.tv | grep ServiceRecord
 play 3; asked 9 "playing after the restart: should be movie"
+key 184; asked 2 "the button after the restart: should be one toggle"
 echo "--- crashes"
 adb logcat -d -b crash

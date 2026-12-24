@@ -1,0 +1,104 @@
+package home.tv;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** What the person picked in Customize: order, names, icons, hidden tiles, wallpaper. Saved on the TV only. */
+final class Choices {
+    private final SharedPreferences prefs;
+
+    Choices(Context context) {
+        prefs = context.getSharedPreferences("choices", Context.MODE_PRIVATE);
+    }
+
+    /** Puts items in the saved order. New ones go last. Hidden ones are left out. */
+    List<Item> arrange(String list, List<Item> found) {
+        Map<String, Item> left = new LinkedHashMap<String, Item>();
+        for (Item item : found) left.put(item.key, item);
+        List<Item> result = new ArrayList<Item>();
+        for (String key : order(list)) {
+            Item item = left.remove(key);
+            if (item != null) result.add(item);
+        }
+        result.addAll(left.values());
+        Set<String> hidden = hidden();
+        for (int i = result.size() - 1; i >= 0; i--) if (hidden.contains(result.get(i).key)) result.remove(i);
+        return result;
+    }
+
+    void saveOrder(String list, List<Item> shown) {
+        List<String> keys = new ArrayList<String>();
+        for (Item item : shown) keys.add(item.key);
+        // Remember tiles that are hidden or gone for now, after the ones on screen.
+        for (String key : order(list)) if (!keys.contains(key)) keys.add(key);
+        prefs.edit().putString("order_" + list, new JSONArray(keys).toString()).apply();
+    }
+
+    private List<String> order(String list) {
+        List<String> keys = new ArrayList<String>();
+        try {
+            JSONArray saved = new JSONArray(prefs.getString("order_" + list, "[]"));
+            for (int i = 0; i < saved.length(); i++) keys.add(saved.getString(i));
+        } catch (JSONException e) {
+            keys.clear();
+        }
+        return keys;
+    }
+
+    Set<String> hidden() {
+        return new HashSet<String>(prefs.getStringSet("hidden", new HashSet<String>()));
+    }
+
+    void setHidden(String key, boolean hide) {
+        Set<String> hidden = hidden();
+        if (hide) hidden.add(key); else hidden.remove(key);
+        prefs.edit().putStringSet("hidden", hidden).apply();
+    }
+
+    String name(Item item) {
+        return prefs.getString("name_" + item.key, item.label);
+    }
+
+    /** An empty name goes back to the TV's own. */
+    void setName(Item item, String name) {
+        if (name.isEmpty() || name.equals(item.label)) prefs.edit().remove("name_" + item.key).apply();
+        else prefs.edit().putString("name_" + item.key, name).apply();
+    }
+
+    static final String[] ICON_NAMES = {"HDMI port", "Game controller", "Computer", "Cable box", "Soundbar", "Streaming stick", "Antenna"};
+    static final int[] ICONS = {R.drawable.ic_hdmi, R.drawable.ic_pad, R.drawable.ic_pc, R.drawable.ic_box,
+        R.drawable.ic_bar, R.drawable.ic_stream, R.drawable.ic_antenna};
+
+    int icon(Item item) {
+        int saved = prefs.getInt("icon_" + item.key, -1);
+        if (saved >= 0 && saved < ICONS.length) return ICONS[saved];
+        String name = item.label.toLowerCase();
+        if (name.contains("playstation") || name.contains("xbox") || name.contains("switch") || name.contains("nintendo")) return ICONS[1];
+        if (name.contains("pc") || name.contains("mac")) return ICONS[2];
+        if (name.contains("soundbar") || name.contains("receiver")) return ICONS[4];
+        if (name.contains("roku") || name.contains("fire tv") || name.contains("chromecast") || name.contains("apple tv")) return ICONS[5];
+        return name.contains("antenna") ? ICONS[6] : ICONS[0];
+    }
+
+    void setIcon(Item item, int index) {
+        prefs.edit().putInt("icon_" + item.key, index).apply();
+    }
+
+    int wallpaper() {
+        return prefs.getInt("wallpaper", 0);
+    }
+
+    void setWallpaper(int index) {
+        prefs.edit().putInt("wallpaper", index).apply();
+    }
+}

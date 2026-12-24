@@ -18,14 +18,14 @@
     </queries>
     <application android:label="@string/app_name" android:icon="@drawable/icon" android:banner="@drawable/banner"
         android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name="home.tv.MainActivity" android:exported="true" android:launchMode="singleTask">
+        <activity android:name="home.tv.MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name="home.tv.InsideActivity" android:exported="false" />
         <receiver android:name="home.tv.UpdateReceiver" android:exported="false" />
     </application>
 </manifest>

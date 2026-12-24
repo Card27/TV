@@ -1,0 +1,42 @@
+name: Try on a virtual TV
+
+# Runs the app on an Android TV emulator and puts screenshots on the branch "screens".
+on:
+  push:
+    branches: [home-screen]
+
+permissions:
+  contents: write
+
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          (sudo apt-get update && sudo apt-get install -y aapt apksigner zipalign dalvik-exchange libandroid-23-java openjdk-21-jdk-headless) >/dev/null
+          export PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
+          keytool -genkeypair -keystore /tmp/k -storepass android -alias t -keyalg RSA -validity 9 -dname CN=t
+          KEYSTORE=/tmp/k ./build.sh
+      - name: Start the TV
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          T=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | $T/sdkmanager --install emulator platform-tools "system-images;android-34;android-tv;x86" >/dev/null
+          echo no | $T/avdmanager create avd -n tv -k "system-images;android-34;android-tv;x86" -d tv_1080p
+          nohup $ANDROID_HOME/emulator/emulator -avd tv -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+          timeout 400 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Try it
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          bash .github/try.sh || true
+      - name: Save screenshots
+        if: always()
+        run: |
+          mkdir -p shots; cp /tmp/emu.log shots/ || true
+          cd shots && git init -q && git checkout -q -b screens && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screens

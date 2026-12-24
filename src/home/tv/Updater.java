@@ -38,8 +38,8 @@ final class Updater {
     private static final int FLAG_MUTABLE = 0x02000000;
     private static final int USER_ACTION_NOT_REQUIRED = 2;
 
-    /** Shown on the update tile. */
-    static volatile String status = "Press OK to check for updates.";
+    /** Shown in the Updates box. */
+    static volatile String status = "Not checked yet.";
     /** Runs on the main thread when status changes, while the screen is showing. */
     static volatile Runnable onChange;
 
@@ -49,7 +49,7 @@ final class Updater {
 
     private Updater() {}
 
-    /** The person pressed OK on the update tile. */
+    /** The person asked for an update check. */
     static void press(Activity activity) {
         if (!mayInstall(activity)) {
             try {
@@ -68,7 +68,7 @@ final class Updater {
     static synchronized void check(Context context, boolean force) {
         final Context app = context.getApplicationContext();
         if (!mayInstall(app)) {
-            say(name(app) + ". Press OK to let this app install its own updates.");
+            say(name(app) + ". This app is not allowed to install its own updates yet.");
             return;
         }
         long now = SystemClock.elapsedRealtime();
@@ -179,7 +179,7 @@ final class Updater {
         });
     }
 
-    private static boolean mayInstall(Context context) {
+    static boolean mayInstall(Context context) {
         try {
             return (Boolean) PackageManager.class.getMethod("canRequestPackageInstalls")
                     .invoke(context.getPackageManager());

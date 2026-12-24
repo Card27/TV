@@ -11,9 +11,10 @@ KEYSTORE=${KEYSTORE:-}
 JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
 
 rm -rf out
-mkdir -p out/classes
-# 1. Java source to Java bytecode
-javac -nowarn --release 8 -cp "$JAR" -d out/classes src/home/tv/*.java
+mkdir -p out/classes out/gen
+# 1. Number the images so the code can refer to them, then Java source to Java bytecode
+aapt package -f -m -J out/gen -M AndroidManifest.xml -S res -I "$JAR"
+javac -nowarn --release 8 -cp "$JAR" -d out/classes src/home/tv/*.java out/gen/home/tv/R.java
 # 2. Java bytecode to the format Android runs
 dalvik-exchange --dex --min-sdk-version=26 --output=out/classes.dex out/classes
 # 3. Manifest, text and images into an APK, then add the code
@@ -28,4 +29,4 @@ if [ -n "$KEYSTORE" ]; then
   apksigner verify --min-sdk-version 26 out/tv.apk
 fi
 echo "$VERSION" > out/version.txt
-rm -rf out/classes out/classes.dex out/raw.apk
+rm -rf out/classes out/gen out/classes.dex out/raw.apk

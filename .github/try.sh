@@ -19,8 +19,29 @@ key $D $OK $BACK; shot 09-back
 key $OK $D $D $D $D $OK; shot 10-local
 key $BACK $OK $OK; shot 11-customize
 key $R $OK $OK $L $OK; shot 12-moved
-key $U $OK $D $D $OK; shot 13-dusk
+key $OK $OK $D; shot 12a-input-in-lower-rows
+key $OK $R $OK $OK $U; shot 12b-app-in-main-row
+key $OK $D $OK $OK $U; shot 12c-swapped-into-full-row
+key $D; shot 12d-swapped-back
+key $BACK; shot 12e-canceled
+key $U $OK $OK $R; shot 12f-main-again
+key $OK $U $OK $D $D $D $OK; shot 13-dusk
 key $BACK; shot 14-done
+adb shell am force-stop home.tv
+adb shell am start -W -n home.tv/.MainActivity --ez sample true >> shots/start.txt; sleep 4; shot 15-restarted
+# Sends a photo the way the phone page does.
+key $D $D $D $D $OK $OK $U $OK $OK; shot 16-add-photo
+adb shell uiautomator dump /sdcard/window.xml
+address=$(adb shell cat /sdcard/window.xml | grep -o 'http://[0-9.:]*/[a-z0-9]*' | head -1)
+adb forward tcp:8765 tcp:8765
+page="http://127.0.0.1:8765/${address##*/}"
+{ echo "$address"; curl -s "$page" | head -5; curl -s -w ' %{http_code}\n' "${page}x"
+  curl -s -w ' %{http_code}\n' -d junk "$page"
+  curl -s -w ' %{http_code}\n' --data-binary @res/drawable-nodpi/city_monster.jpg "$page"; } > shots/photo.txt 2>&1
+shot 17-photo-added
+curl -s -m 5 -w ' closed %{http_code}\n' "$page" >> shots/photo.txt 2>&1
+key $OK; shot 18-wallpaper-menu
+key $D $OK; shot 19-delete-photo
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -iE 'home\.tv|AndroidRuntime' | tail -200 > shots/log.txt
 adb shell dumpsys activity activities | grep -m3 -i resumed > shots/top.txt

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send a photo to the TV</title>
+<style>
+  body { margin: 0 auto; padding: 24px; max-width: 640px; background: #101a2e; color: #fff; font: 18px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 26px; margin: 8px 0 16px; }
+  .button { display: block; box-sizing: border-box; width: 100%; padding: 16px; margin: 16px 0; border: 0; border-radius: 14px;
+    background: #f3c24f; color: #14213a; font: 600 19px system-ui, sans-serif; text-align: center; }
+  .button.quiet { background: #2b3a57; color: #fff; }
+  .button:disabled { opacity: .5; }
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  input:focus-visible + label { outline: 3px solid #fff; outline-offset: 3px; }
+  canvas { display: block; width: 100%; border-radius: 10px; touch-action: none; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Send a photo to the TV</h1>
+<input type="file" id="file" accept="image/*">
+<label for="file" class="button" id="choose">Choose a photo</label>
+<div id="edit" hidden>
+  <canvas id="view" width="1920" height="1080"></canvas>
+  <p>Drag the photo to choose what shows.</p>
+  <button class="button" id="send">Send to TV</button>
+</div>
+<p id="status" role="status">It goes straight to the TV over your Wi-Fi.</p>
+<script>
+const $ = id => document.getElementById(id), view = $('view'), pen = view.getContext('2d');
+let photo, x = 0, y = 0, last;
+
+function draw() {
+  const scale = Math.max(1920 / photo.naturalWidth, 1080 / photo.naturalHeight);
+  const w = photo.naturalWidth * scale, h = photo.naturalHeight * scale;
+  x = Math.min(0, Math.max(1920 - w, x));
+  y = Math.min(0, Math.max(1080 - h, y));
+  pen.fillRect(0, 0, 1920, 1080);
+  pen.drawImage(photo, x, y, w, h);
+}
+
+$('file').onchange = () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  const image = new Image();
+  image.onload = () => {
+    photo = image;
+    const scale = Math.max(1920 / photo.naturalWidth, 1080 / photo.naturalHeight);
+    x = (1920 - photo.naturalWidth * scale) / 2;
+    y = (1080 - photo.naturalHeight * scale) / 2;
+    draw();
+    $('edit').hidden = false;
+    $('choose').textContent = 'Choose a different photo';
+    $('choose').classList.add('quiet');
+    $('status').textContent = '';
+  };
+  image.onerror = () => { $('status').textContent = 'This phone can\'t open that file. Try a different photo.'; };
+  image.src = URL.createObjectURL(file);
+};
+
+view.onpointerdown = e => { last = e; view.setPointerCapture(e.pointerId); };
+view.onpointerup = view.onpointercancel = () => { last = null; };
+view.onpointermove = e => {
+  if (!last) return;
+  const scale = 1920 / view.clientWidth;
+  x += (e.clientX - last.clientX) * scale;
+  y += (e.clientY - last.clientY) * scale;
+  last = e;
+  draw();
+};
+
+$('send').onclick = () => {
+  $('send').disabled = true;
+  $('status').textContent = 'Sending…';
+  view.toBlob(async blob => {
+    try {
+      const answer = await fetch(location.pathname, { method: 'POST', body: blob });
+      if (!answer.ok) throw new Error(await answer.text());
+      $('edit').hidden = $('choose').hidden = true;
+      $('status').textContent = 'Done. It\'s on the TV now. To send another, choose Add photo on the TV again.';
+    } catch (e) {
+      $('send').disabled = false;
+      $('status').textContent = e instanceof TypeError
+        ? 'Couldn\'t reach the TV. Check that the code is still on its screen.' : e.message;
+    }
+  }, 'image/jpeg', 0.9);
+};
+</script>
+</body>
+</html>

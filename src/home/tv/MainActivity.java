@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.tv.TvInputManager;
@@ -20,11 +22,17 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -39,13 +47,13 @@ import java.util.Set;
  */
 public class MainActivity extends Activity {
     private static final int LEFT = 96, GAP = 24, ROW_GAP = 36;
-    private static final int INPUT_COLUMNS = 5, INPUT_W = 326, INPUT_H = 160, SMALL_INPUT_H = 120;
+    private static final int MAIN_COLUMNS = 5, MAIN_W = 326, MAIN_H = 160, SETTINGS_H = 120;
     private static final int APP_COLUMNS = 6, APP_W = 268, APP_H = 150;
     private static final int GAME_COLUMNS = 4, GAME_W = 414, GAME_H = 186;
     /** Only the top edge of the first app row shows until the highlight moves down. */
-    private static final int APPS_Y = 1038, INPUTS_Y = APPS_Y - ROW_GAP - INPUT_H, GAMES_Y = INPUTS_Y - ROW_GAP - GAME_H;
-    /** How far the page slides when the highlight leaves the inputs. */
-    private static final int FIRST_SLIDE = INPUTS_Y - 54;
+    private static final int APPS_Y = 1038, MAIN_Y = APPS_Y - ROW_GAP - MAIN_H, GAMES_Y = MAIN_Y - ROW_GAP - GAME_H;
+    /** How far the page slides when the highlight leaves the main row. */
+    private static final int FIRST_SLIDE = MAIN_Y - 54;
 
     private float u;
     private Choices choices;
@@ -56,13 +64,17 @@ public class MainActivity extends Activity {
     private TextView customizeTitle, customizeHelp;
 
     private List<Item> foundInputs = new ArrayList<Item>(), foundApps = new ArrayList<Item>();
-    private List<Item> inputs = new ArrayList<Item>(), apps = new ArrayList<Item>();
+    /** What is shown where. Either list can hold both inputs and apps. */
+    private List<Item> mainRow = new ArrayList<Item>(), lowerRows = new ArrayList<Item>();
     private final Map<String, Tile> tiles = new HashMap<String, Tile>();
     private final Map<String, Integer> tileBottom = new HashMap<String, Integer>();
 
+    private AlertDialog photoBox;
     private boolean customizing;
     private Item grabbed;
-    private List<Item> orderBeforeGrab;
+    private List<Item> mainBeforeGrab, lowerBeforeGrab;
+    /** The tile that made room when the grabbed one entered a full main row. It goes back if the grabbed one leaves. */
+    private Item swappedOut;
     private boolean sample;
     private int loads;
     private boolean started;
@@ -121,6 +133,8 @@ public class MainActivity extends Activity {
         if (manager != null) manager.unregisterCallback(inputChanges);
         handler.removeCallbacks(reload);
         Updater.onChange = null;
+        // Also stops the photo page.
+        if (photoBox != null) photoBox.dismiss();
     }
 
     private void reloadSoon() {
@@ -175,6 +189,9 @@ public class MainActivity extends Activity {
         date.setFormat12Hour("EEEE, MMMM d");
         date.setFormat24Hour("EEEE, MMMM d");
         style(date, 34, "sans-serif");
+        // Keeps the clock readable over a bright photo.
+        hours.setShadowLayer(px(14), 0, px(2), 0xB0000000);
+        date.setShadowLayer(px(10), 0, px(2), 0xD0000000);
         time.addView(date);
         clock = time;
         page.addView(clock, at(LEFT, 50, -2, -2));
@@ -270,8 +287,22 @@ public class MainActivity extends Activity {
 
     /** Applies the saved order and names, then draws. */
     private void arrange() {
-        inputs = choices.arrange("inputs", foundInputs);
-        apps = choices.arrange("apps", foundApps);
+        List<Item> found = new ArrayList<Item>(foundInputs);
+        found.addAll(foundApps);
+        if (choices.hasLayout()) {
+            mainRow = choices.arrange("main", found);
+            lowerRows = choices.arrange("lower", found);
+            // A new tile is in neither saved list, so it comes out last in both. It belongs in the lower rows.
+            mainRow.retainAll(choices.saved("main", found));
+            lowerRows.removeAll(mainRow);
+        } else {
+            // Until something is moved: inputs in the main row, then apps, then the inputs that didn't fit.
+            mainRow = choices.arrange("inputs", foundInputs);
+            lowerRows = choices.arrange("apps", foundApps);
+        }
+        List<Item> extra = mainRow.subList(Math.min(MAIN_COLUMNS, mainRow.size()), mainRow.size());
+        lowerRows.addAll(extra);
+        extra.clear();
         // New artwork or intents need new tiles.
         String focused = focusedKey();
         for (Tile tile : tiles.values()) page.removeView(tile);
@@ -290,29 +321,23 @@ public class MainActivity extends Activity {
     }
 
     private Tile firstTile() {
-        if (!inputs.isEmpty()) return tiles.get(inputs.get(0).key);
-        return apps.isEmpty() ? null : tiles.get(apps.get(0).key);
+        if (!mainRow.isEmpty()) return tiles.get(mainRow.get(0).key);
+        return lowerRows.isEmpty() ? null : tiles.get(lowerRows.get(0).key);
     }
 
     /** Puts every tile where its place in the lists says. */
     private void place() {
-        for (int i = 0; i < inputs.size() && i < INPUT_COLUMNS; i++) {
-            put(inputs.get(i), LEFT + i * (INPUT_W + GAP), INPUTS_Y, INPUT_W, INPUT_H, false);
+        for (int i = 0; i < mainRow.size(); i++) {
+            put(mainRow.get(i), LEFT + i * (MAIN_W + GAP), MAIN_Y, MAIN_W, MAIN_H, Tile.MAIN);
         }
-        int y = APPS_Y;
-        for (int i = 0; i < apps.size(); i++) {
-            y = APPS_Y + i / APP_COLUMNS * (APP_H + ROW_GAP);
-            put(apps.get(i), LEFT + i % APP_COLUMNS * (APP_W + GAP), y, APP_W, APP_H, false);
+        int bottom = APPS_Y;
+        for (int i = 0; i < lowerRows.size(); i++) {
+            int y = APPS_Y + i / APP_COLUMNS * (APP_H + ROW_GAP);
+            put(lowerRows.get(i), LEFT + i % APP_COLUMNS * (APP_W + GAP), y, APP_W, APP_H, Tile.LOWER);
+            bottom = y + APP_H + ROW_GAP;
         }
-        y += APP_H + ROW_GAP;
-        int bottom = y;
-        for (int i = INPUT_COLUMNS; i < inputs.size(); i++) {
-            int n = i - INPUT_COLUMNS, top = y + n / INPUT_COLUMNS * (SMALL_INPUT_H + ROW_GAP);
-            put(inputs.get(i), LEFT + n % INPUT_COLUMNS * (INPUT_W + GAP), top, INPUT_W, SMALL_INPUT_H, true);
-            bottom = top + SMALL_INPUT_H + ROW_GAP;
-        }
-        put(settings, LEFT, bottom, INPUT_W, SMALL_INPUT_H, true);
-        bottom += SMALL_INPUT_H + ROW_GAP;
+        put(settings, LEFT, bottom, MAIN_W, SETTINGS_H, Tile.FLAT);
+        bottom += SETTINGS_H + ROW_GAP;
         page.getLayoutParams().height = px(Math.max(1080 + FIRST_SLIDE, bottom + 54));
         page.requestLayout();
     }
@@ -320,7 +345,7 @@ public class MainActivity extends Activity {
     /** The last tile. It is not in the lists, so it can't be moved or hidden. */
     private final Item settings = new Item("settings", true, "Settings", "", null, false);
 
-    private void put(final Item item, int x, int y, int width, int height, boolean small) {
+    private void put(final Item item, int x, int y, int width, int height, int shape) {
         Tile tile = tiles.get(item.key);
         if (tile == null) {
             tile = new Tile(this, item, u);
@@ -346,21 +371,20 @@ public class MainActivity extends Activity {
             tile.setLayoutParams(at(x, y, width, height));
         }
         int icon = item == settings ? R.drawable.ic_settings : item.isInput ? choices.icon(item) : 0;
-        tile.set(choices.name(item), icon, small);
+        tile.set(choices.name(item), icon, shape);
         tileBottom.put(item.key, y + height);
     }
 
     private void slideToTile(Item item) {
         Integer bottom = tileBottom.get(item.key);
         if (bottom == null) return;
-        slideTo(bottom <= INPUTS_Y + INPUT_H ? 0 : Math.max(FIRST_SLIDE, bottom + 54 - 1080));
+        slideTo(bottom <= MAIN_Y + MAIN_H ? 0 : Math.max(FIRST_SLIDE, bottom + 54 - 1080));
     }
 
     private void slideTo(int units) {
         page.animate().translationY(-px(units)).setDuration(220).start();
         // The picture stays put while the tiles slide over it. The drawn scenes slide along.
-        boolean still = choices.wallpaper() == Wallpaper.PICTURE;
-        wallpaper.animate().translationY(still ? px(units) : 0).setDuration(220).start();
+        wallpaper.animate().translationY(isPicture() ? px(units) : 0).setDuration(220).start();
     }
 
     private void open(Item item) {
@@ -394,31 +418,49 @@ public class MainActivity extends Activity {
         customizeHelp.setText(grabbed == null
                 ? "Pick a tile and press OK to change it."
                 : "Arrows move " + choices.name(grabbed) + ". OK drops it. Back cancels.");
-        wallpaper.show(choices.wallpaper(), customizing);
+        wallpaper.show(choices.wallpaper(), photo(), customizing);
         // The monster's head fills the top, so the clock goes in the empty sky below its snout.
-        ((FrameLayout.LayoutParams) clock.getLayoutParams()).topMargin =
-                px(choices.wallpaper() == Wallpaper.PICTURE ? 190 : 50);
+        boolean monster = photo() == null && choices.wallpaper() == Wallpaper.PICTURE;
+        ((FrameLayout.LayoutParams) clock.getLayoutParams()).topMargin = px(monster ? 190 : 50);
         clock.requestLayout();
         wallpaper.animate().cancel();
-        wallpaper.setTranslationY(choices.wallpaper() == Wallpaper.PICTURE ? -page.getTranslationY() : 0);
+        wallpaper.setTranslationY(isPicture() ? -page.getTranslationY() : 0);
+    }
+
+    private boolean isPicture() {
+        return photo() != null || choices.wallpaper() == Wallpaper.PICTURE;
+    }
+
+    /** The person's own photo that is the wallpaper, or null. */
+    private File photo() {
+        String name = choices.photo();
+        File file = new File(photoFolder(), name);
+        return !name.isEmpty() && file.isFile() ? file : null;
     }
 
     private void tileMenu(final Item item) {
-        final List<Item> list = item.isInput ? inputs : apps;
-        final int columns = item.isInput ? INPUT_COLUMNS : APP_COLUMNS;
-        final boolean main = list.indexOf(item) < columns;
+        final List<Item> list = list(item);
+        final boolean main = list == mainRow;
         final List<String> labels = new ArrayList<String>();
         final List<Runnable> actions = new ArrayList<Runnable>();
         labels.add("Move");
         actions.add(new Runnable() {
             @Override public void run() { grab(item); }
         });
-        if (list.size() > columns) {
+        // The main row keeps at least one tile.
+        if (!main || mainRow.size() > 1) {
             labels.add(main ? "Move to lower rows" : "Move to main row");
             actions.add(new Runnable() {
                 @Override public void run() {
+                    int index = list.indexOf(item);
                     list.remove(item);
-                    list.add(main ? columns : columns - 1, item);
+                    if (main) {
+                        lowerRows.add(0, item);
+                    } else {
+                        // The last tile of a full main row trades places with this one.
+                        if (mainRow.size() >= MAIN_COLUMNS) lowerRows.add(index, mainRow.remove(mainRow.size() - 1));
+                        mainRow.add(item);
+                    }
                     orderChanged(item);
                 }
             });
@@ -446,9 +488,9 @@ public class MainActivity extends Activity {
                 int index = list.indexOf(item);
                 choices.setHidden(item.key, true);
                 arrange();
-                if (!list(item).isEmpty()) {
-                    tiles.get(list(item).get(Math.min(index, list(item).size() - 1)).key).requestFocus();
-                }
+                List<Item> rest = main ? mainRow : lowerRows;
+                Tile next = rest.isEmpty() ? firstTile() : tiles.get(rest.get(Math.min(index, rest.size() - 1)).key);
+                if (next != null) next.requestFocus();
                 toast(choices.name(item) + " is hidden. Bring it back in Settings, Customize home.");
             }
         });
@@ -456,13 +498,15 @@ public class MainActivity extends Activity {
     }
 
     private List<Item> list(Item item) {
-        return item.isInput ? inputs : apps;
+        return mainRow.contains(item) ? mainRow : lowerRows;
     }
 
     private void grab(Item item) {
         customizing = true;
         grabbed = item;
-        orderBeforeGrab = new ArrayList<Item>(list(item));
+        swappedOut = null;
+        mainBeforeGrab = new ArrayList<Item>(mainRow);
+        lowerBeforeGrab = new ArrayList<Item>(lowerRows);
         showMode();
         Tile tile = tiles.get(item.key);
         tile.requestFocus();
@@ -473,8 +517,8 @@ public class MainActivity extends Activity {
         Item item = grabbed;
         grabbed = null;
         if (!keep) {
-            list(item).clear();
-            list(item).addAll(orderBeforeGrab);
+            mainRow = mainBeforeGrab;
+            lowerRows = lowerBeforeGrab;
         }
         tiles.get(item.key).setGrabbed(false);
         orderChanged(item);
@@ -482,24 +526,70 @@ public class MainActivity extends Activity {
     }
 
     private void orderChanged(Item item) {
-        choices.saveOrder(item.isInput ? "inputs" : "apps", list(item));
+        choices.saveLayout(mainRow, lowerRows);
         place();
         tiles.get(item.key).requestFocus();
         slideToTile(item);
     }
 
-    private void moveGrabbed(int by) {
+    private void moveSideways(int by) {
         List<Item> list = list(grabbed);
         int from = list.indexOf(grabbed), to = from + by;
-        if (to < 0) return;
-        if (to >= list.size()) {
-            // Down from the last full row lands on the end of the short one below it.
-            int columns = grabbed.isInput ? INPUT_COLUMNS : APP_COLUMNS;
-            if (by == 1 || from / columns == (list.size() - 1) / columns) return;
-            to = list.size() - 1;
-        }
+        if (to < 0 || to >= list.size()) return;
         list.remove(from);
         list.add(to, grabbed);
+        showMove();
+    }
+
+    private void moveUp() {
+        int from = lowerRows.indexOf(grabbed);
+        if (from < 0) return;
+        lowerRows.remove(from);
+        if (from >= APP_COLUMNS) {
+            lowerRows.add(from - APP_COLUMNS, grabbed);
+        } else {
+            int to = Math.min(nearest(from, APP_W, MAIN_W, MAIN_COLUMNS), mainRow.size());
+            if (mainRow.size() >= MAIN_COLUMNS) {
+                swappedOut = mainRow.remove(to);
+                lowerRows.add(from, swappedOut);
+            }
+            mainRow.add(to, grabbed);
+        }
+        showMove();
+    }
+
+    private void moveDown() {
+        int from = mainRow.indexOf(grabbed);
+        if (from >= 0) {
+            if (mainRow.size() == 1) {
+                toast("The main row keeps at least one tile.");
+                return;
+            }
+            mainRow.remove(from);
+            if (swappedOut != null) {
+                lowerRows.remove(swappedOut);
+                mainRow.add(from, swappedOut);
+                swappedOut = null;
+            }
+            lowerRows.add(Math.min(nearest(from, MAIN_W, APP_W, APP_COLUMNS), lowerRows.size()), grabbed);
+        } else {
+            from = lowerRows.indexOf(grabbed);
+            int last = lowerRows.size() - 1;
+            if (from / APP_COLUMNS == last / APP_COLUMNS) return;
+            lowerRows.remove(from);
+            // Down from the last full row lands on the end of the short one below it.
+            lowerRows.add(Math.min(from + APP_COLUMNS, last), grabbed);
+        }
+        showMove();
+    }
+
+    /** The column in a row of another tile width that is closest to straight above or below. */
+    private static int nearest(int column, int width, int otherWidth, int otherColumns) {
+        int center = column * (width + GAP) + width / 2;
+        return Math.min(center / (otherWidth + GAP), otherColumns - 1);
+    }
+
+    private void showMove() {
         place();
         slideToTile(grabbed);
     }
@@ -509,13 +599,12 @@ public class MainActivity extends Activity {
         int key = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (grabbed != null) {
-            int columns = grabbed.isInput ? INPUT_COLUMNS : APP_COLUMNS;
             boolean first = down && event.getRepeatCount() == 0;
             switch (key) {
-                case KeyEvent.KEYCODE_DPAD_LEFT: if (down) moveGrabbed(-1); return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) moveGrabbed(1); return true;
-                case KeyEvent.KEYCODE_DPAD_UP: if (down) moveGrabbed(-columns); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: if (down) moveGrabbed(columns); return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT: if (down) moveSideways(-1); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) moveSideways(1); return true;
+                case KeyEvent.KEYCODE_DPAD_UP: if (down) moveUp(); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: if (down) moveDown(); return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_NUMPAD_ENTER: if (first) drop(true); return true;
@@ -572,12 +661,149 @@ public class MainActivity extends Activity {
     }
 
     private void wallpaperMenu() {
-        pick("Wallpaper", Wallpaper.NAMES, new Picked() {
-            @Override public void picked(int index) {
-                choices.setWallpaper(index);
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        labels.add("Add photo");
+        actions.add(new Runnable() {
+            @Override public void run() { addPhoto(); }
+        });
+        final File current = photo();
+        if (current != null) {
+            labels.add("Delete this photo");
+            actions.add(new Runnable() {
+                @Override public void run() { deletePhoto(current); }
+            });
+        }
+        String[] photos = photoFolder().list();
+        if (photos != null) {
+            Arrays.sort(photos); // The names are the times they were added.
+            for (int i = 0; i < photos.length; i++) {
+                final String name = photos[i];
+                if (!name.endsWith(".jpg")) continue;
+                labels.add("Photo " + (i + 1));
+                actions.add(new Runnable() {
+                    @Override public void run() {
+                        choices.setPhoto(name);
+                        showMode();
+                    }
+                });
+            }
+        }
+        for (int i = 0; i < Wallpaper.NAMES.length; i++) {
+            final int scene = i;
+            labels.add(Wallpaper.NAMES[i]);
+            actions.add(new Runnable() {
+                @Override public void run() {
+                    choices.setWallpaper(scene);
+                    showMode();
+                }
+            });
+        }
+        menu("Wallpaper", labels, actions);
+    }
+
+    // ---- The person's own photos, kept only in the app's private storage ----
+
+    private File photoFolder() {
+        return new File(getFilesDir(), "photos");
+    }
+
+    private void deletePhoto(final File photo) {
+        new AlertDialog.Builder(this).setTitle("Delete this photo from the TV?")
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        if (!photo.delete()) toast("The photo could not be deleted.");
+                        else choices.setPhoto("");
+                        showMode();
+                    }
+                })
+                .setNegativeButton("Keep", null).show();
+    }
+
+    /** Shows a QR code that opens a page, served by this TV, for sending a photo from a phone. */
+    private void addPhoto() {
+        final PhotoServer server;
+        try {
+            server = new PhotoServer(readAll(getResources().openRawResource(R.raw.photo)), new PhotoServer.Receiver() {
+                @Override public boolean receive(byte[] picture) { return savePhoto(picture); }
+            });
+        } catch (IOException e) {
+            toast("The TV is not on a home network, so a phone can't reach it.");
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(px(48), px(30), px(48), px(10));
+        ImageView code = new ImageView(this);
+        code.setImageBitmap(drawCode(new QrCode(server.address)));
+        box.addView(code, new LinearLayout.LayoutParams(px(370), px(370)));
+        TextView help = new TextView(this);
+        style(help, 30, "sans-serif");
+        help.setPadding(px(40), 0, 0, 0);
+        help.setText("Scan this with your phone's camera. The phone must be on the same Wi-Fi as the TV.\n\n"
+                + "Or type this address in the phone's browser:\n" + server.address);
+        box.addView(help, new LinearLayout.LayoutParams(0, -2, 1));
+        photoBox = new AlertDialog.Builder(this).setTitle("Add photo").setView(box)
+                .setNegativeButton("Cancel", null).create();
+        photoBox.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) { server.stop(); }
+        });
+        photoBox.show();
+    }
+
+    private static Bitmap drawCode(QrCode code) {
+        int scale = 10, edge = 4, size = (QrCode.SIZE + 2 * edge) * scale;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int column = x / scale - edge, row = y / scale - edge;
+                boolean inside = column >= 0 && column < QrCode.SIZE && row >= 0 && row < QrCode.SIZE;
+                bitmap.setPixel(x, y, inside && code.dark[row][column] ? 0xFF000000 : 0xFFFFFFFF);
+            }
+        }
+        return bitmap;
+    }
+
+    /** Called off the main thread. The page sends 1920 by 1080 JPEGs, so anything much bigger is refused. */
+    private boolean savePhoto(byte[] picture) {
+        BitmapFactory.Options size = new BitmapFactory.Options();
+        size.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(picture, 0, picture.length, size);
+        if (size.outWidth <= 0 || size.outWidth > 3840 || size.outHeight > 2160) return false;
+        final File file = new File(photoFolder(), System.currentTimeMillis() + ".jpg");
+        photoFolder().mkdirs();
+        try {
+            FileOutputStream out = new FileOutputStream(file);
+            try {
+                out.write(picture);
+            } finally {
+                out.close();
+            }
+        } catch (IOException e) {
+            file.delete();
+            return false;
+        }
+        handler.post(new Runnable() {
+            @Override public void run() {
+                choices.setPhoto(file.getName());
+                if (isDestroyed()) return;
+                if (photoBox != null) photoBox.dismiss();
                 showMode();
+                toast("Photo added.");
             }
         });
+        return true;
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        try {
+            byte[] part = new byte[8192];
+            for (int read = in.read(part); read >= 0; read = in.read(part)) all.write(part, 0, read);
+        } finally {
+            in.close();
+        }
+        return all.toByteArray();
     }
 
     private void hiddenMenu() {

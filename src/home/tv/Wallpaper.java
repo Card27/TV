@@ -9,9 +9,10 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.View;
 
+import java.io.File;
 import java.util.Random;
 
-/** Draws the background: a picture, or a mountain scene on a 1920-wide grid that is scaled to the screen. */
+/** Draws the background: a picture, such as the person's own photo, or a mountain scene on a 1920-wide grid that is scaled to the screen. */
 final class Wallpaper extends View {
     static final String[] NAMES = {"City monster", "Night", "Dusk", "Forest", "Black"};
     /** The scene that is a picture. The ones after it are drawn in COLORS. */
@@ -29,6 +30,8 @@ final class Wallpaper extends View {
     private final Path ground = new Path();
     private final float[] stars = new float[3 * 70];
     private Bitmap picture;
+    /** Which picture is loaded: a photo's path, or empty for the built-in one. */
+    private String loaded;
     private int scene;
     private float dim;
 
@@ -61,10 +64,17 @@ final class Wallpaper extends View {
         return path;
     }
 
-    void show(int scene, boolean dimmed) {
+    /** Shows the photo, or the scene if photo is null or can't be read. */
+    void show(int scene, File photo, boolean dimmed) {
         this.scene = scene >= 0 && scene < NAMES.length ? scene : PICTURE;
-        if (this.scene != PICTURE) picture = null;
-        else if (picture == null) picture = BitmapFactory.decodeResource(getResources(), R.drawable.city_monster);
+        String wanted = photo != null ? photo.getPath() : this.scene == PICTURE ? "" : null;
+        if (wanted == null) {
+            picture = null;
+        } else if (picture == null || !wanted.equals(loaded)) {
+            picture = photo != null ? BitmapFactory.decodeFile(wanted)
+                    : BitmapFactory.decodeResource(getResources(), R.drawable.city_monster);
+        }
+        loaded = wanted;
         dim = dimmed ? 0.45f : 0;
         invalidate();
     }

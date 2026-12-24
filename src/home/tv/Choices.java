@@ -36,12 +36,28 @@ final class Choices {
         return result;
     }
 
-    void saveOrder(String list, List<Item> shown) {
-        List<String> keys = new ArrayList<String>();
-        for (Item item : shown) keys.add(item.key);
+    /** The found items that the saved list names. */
+    List<Item> saved(String list, List<Item> found) {
+        List<String> keys = order(list);
+        List<Item> result = new ArrayList<Item>();
+        for (Item item : found) if (keys.contains(item.key)) result.add(item);
+        return result;
+    }
+
+    /** Whether the person has moved a tile since both rows could hold anything. */
+    boolean hasLayout() {
+        return prefs.contains("order_main");
+    }
+
+    void saveLayout(List<Item> main, List<Item> lower) {
+        List<String> mainKeys = new ArrayList<String>(), lowerKeys = new ArrayList<String>();
+        for (Item item : main) mainKeys.add(item.key);
+        for (Item item : lower) lowerKeys.add(item.key);
         // Remember tiles that are hidden or gone for now, after the ones on screen.
-        for (String key : order(list)) if (!keys.contains(key)) keys.add(key);
-        prefs.edit().putString("order_" + list, new JSONArray(keys).toString()).apply();
+        for (String key : order("main")) if (!mainKeys.contains(key) && !lowerKeys.contains(key)) mainKeys.add(key);
+        for (String key : order("lower")) if (!mainKeys.contains(key) && !lowerKeys.contains(key)) lowerKeys.add(key);
+        prefs.edit().putString("order_main", new JSONArray(mainKeys).toString())
+                .putString("order_lower", new JSONArray(lowerKeys).toString()).apply();
     }
 
     private List<String> order(String list) {
@@ -99,7 +115,16 @@ final class Choices {
     }
 
     void setWallpaper(int index) {
-        prefs.edit().putInt("background", index).apply();
+        prefs.edit().putInt("background", index).remove("photo").apply();
+    }
+
+    /** The file name of the person's own photo that is the wallpaper. Empty if a built-in one is. */
+    String photo() {
+        return prefs.getString("photo", "");
+    }
+
+    void setPhoto(String name) {
+        prefs.edit().putString("photo", name).apply();
     }
 
     // ---- Scores ----

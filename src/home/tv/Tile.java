@@ -19,12 +19,15 @@ final class Tile extends FrameLayout {
     private static final int GOLD = 0xFFF3C24F;
     private static final int DARK = 0xF0101A2E;
 
+    /** Shapes: big in the main row, smaller in the lower rows, or one flat line. */
+    static final int MAIN = 0, LOWER = 1, FLAT = 2;
+
     final Item item;
     private final float u;
     private final ImageView picture;
     private final TextView name;
     private final TextView port;
-    private boolean small;
+    private int shape;
     private boolean grabbed;
 
     Tile(Context context, Item item, float u) {
@@ -58,9 +61,10 @@ final class Tile extends FrameLayout {
         return view;
     }
 
-    /** Places the parts. Inputs are tall in the main row and flat further down. */
-    void set(String title, int icon, boolean small) {
-        this.small = small;
+    /** Places the parts to suit the row the tile is in. */
+    void set(String title, int icon, int shape) {
+        this.shape = shape;
+        boolean flat = shape == FLAT, main = shape == MAIN;
         setContentDescription(item.port.isEmpty() ? title : title + ", " + item.port);
         name.setText(title);
         if (item.isInput) {
@@ -68,17 +72,17 @@ final class Tile extends FrameLayout {
             String where = !item.port.isEmpty() ? item.port : title.equals(item.label) ? "" : item.label;
             port.setText(where);
             picture.setImageDrawable(getResources().getDrawable(icon, null).mutate());
-            if (small) {
+            if (flat) {
                 place(picture, 56, 56, Gravity.START | Gravity.CENTER_VERTICAL, 30, 0, 0, 0);
                 place(name, -2, -2, Gravity.START | Gravity.CENTER_VERTICAL, 110, 0, 30, 0);
                 name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 32 * u);
             } else {
                 place(picture, 60, 60, Gravity.START | Gravity.TOP, 24, 18, 0, 0);
                 place(name, -2, -2, Gravity.START | Gravity.BOTTOM, 26, 0, 20, 18);
-                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 34 * u);
+                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, (main ? 34 : 30) * u);
             }
             place(port, -2, -2, Gravity.END | Gravity.TOP, 0, 26, 26, 0);
-            port.setVisibility(small ? GONE : VISIBLE);
+            port.setVisibility(flat ? GONE : VISIBLE);
         } else {
             port.setVisibility(GONE);
             picture.setImageDrawable(item.art);
@@ -89,7 +93,7 @@ final class Tile extends FrameLayout {
             } else {
                 place(picture, 72, 72, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 20, 0, 0);
                 place(name, -2, -2, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 12, 0, 12, 14);
-                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26 * u);
+                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, (main ? 30 : 26) * u);
             }
         }
         paint();
@@ -114,7 +118,7 @@ final class Tile extends FrameLayout {
     protected void onFocusChanged(boolean focused, int direction, android.graphics.Rect previous) {
         super.onFocusChanged(focused, direction, previous);
         paint();
-        float scale = focused ? (small ? 1.03f : 1.05f) : 1f;
+        float scale = focused ? (shape == FLAT ? 1.03f : 1.05f) : 1f;
         animate().scaleX(scale).scaleY(scale).setDuration(120).start();
         setTranslationZ(focused ? 8 * u : 0);
     }

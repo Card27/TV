@@ -18,7 +18,7 @@ jobs:
     env:
       SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install build tools
         run: |
           sudo apt-get update

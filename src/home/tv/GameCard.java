@@ -9,7 +9,7 @@ import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
-/** One live game: clock and channel on top, then a line for each team. */
+/** One game: clock or start time, and channel, on top, then a line for each team. */
 final class GameCard extends FrameLayout {
     private final float u;
     private final TextView clock, channel, away, awayScore, home, homeScore;
@@ -48,8 +48,8 @@ final class GameCard extends FrameLayout {
         awayScore.setText(game.away.score);
         home.setText(game.home.shortName);
         homeScore.setText(game.home.score);
-        setContentDescription(game.away.name + " " + game.away.score + ", " + game.home.name + " " + game.home.score
-                + ", " + game.clock + (channelText.isEmpty() ? "" : ", " + channelText));
+        setContentDescription((game.isOn() ? game.away.name + " " + game.away.score + ", " + game.home.name + " " + game.home.score + ", "
+                : game.away.name + " at " + game.home.name + ", ") + game.clock + (channelText.isEmpty() ? "" : ", " + channelText));
     }
 
     @Override

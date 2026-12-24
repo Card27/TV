@@ -909,7 +909,7 @@ public class MainActivity extends Activity {
 
     // ---- Scores ----
 
-    /** Fetches now, then again in a minute if a game is on, or in five if not. Stops when the screen is left. */
+    /** Fetches now, then again in a minute if a game is on or about to start, or in five if not. Stops when the screen is left. */
     private void loadScores() {
         handler.removeCallbacks(scoreTimer);
         if (!choices.showScores()) {
@@ -949,7 +949,7 @@ public class MainActivity extends Activity {
         }, "scores").start();
     }
 
-    /** Draws the row. Returns whether any game is on. */
+    /** Draws the row. Returns whether any game is on or about to start. */
     private boolean showScores() {
         List<Scores.Game> all = new ArrayList<Scores.Game>();
         for (List<Scores.Game> games : gamesByLeague.values()) all.addAll(games);
@@ -957,12 +957,13 @@ public class MainActivity extends Activity {
             for (Scores.Game game : gamesByLeague.get(Scores.NFL)) game.local = Scores.Game.YES;
             Scores.markLocal(gamesByLeague.get(Scores.NFL), choices.localTeam());
         }
-        List<Scores.Game> live = Scores.live(all, choices.favoriteTeams(), choices.onlyFavorites());
+        long now = System.currentTimeMillis();
+        List<Scores.Game> current = Scores.current(all, choices.favoriteTeams(), choices.onlyFavorites(), now);
         Map<String, GameCard> old = new HashMap<String, GameCard>(cards);
         boolean lostFocus = false;
         cards.clear();
-        for (int i = 0; i < live.size(); i++) {
-            final Scores.Game game = live.get(i);
+        for (int i = 0; i < current.size(); i++) {
+            final Scores.Game game = current.get(i);
             final int left = i * (GAME_W + GAP);
             GameCard card = old.remove(game.id);
             FrameLayout.LayoutParams params = at(LEFT + left, 0, GAME_W, GAME_H);
@@ -991,9 +992,10 @@ public class MainActivity extends Activity {
             lostFocus |= gone.isFocused();
             scoreRow.removeView(gone);
         }
-        if (live.size() <= GAME_COLUMNS) scoreRow.setTranslationX(0);
+        if (current.size() <= GAME_COLUMNS) scoreRow.setTranslationX(0);
         if (lostFocus && firstTile() != null) firstTile().requestFocus();
-        return !live.isEmpty();
+        for (Scores.Game game : current) if (game.isOn() || game.start - now < 5 * 60 * 1000) return true;
+        return false;
     }
 
     /** Such as "FOX 4.1", "FOX 4.1 or Ticket", "Sunday Ticket" or "Prime Video". */

@@ -15,12 +15,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
 
-/** Live NFL and MLB games, from the feed behind ESPN's own scoreboard. It is unofficial and could change. */
+/** NFL and MLB games that are on or start soon, from the feed behind ESPN's own scoreboard. It is unofficial and could change. */
 final class Scores {
     static final String NFL = "NFL", MLB = "MLB";
     private static final String FEED = "https://site.api.espn.com/apis/site/v2/sports/";
@@ -29,6 +30,8 @@ final class Scores {
     static final List<String> ANTENNA = Arrays.asList("CBS", "FOX", "NBC", "ABC");
     /** Two games this close together are in the same time slot. */
     private static final long SLOT_MS = 2 * 60 * 60 * 1000;
+    /** How long before its start a game shows up. */
+    private static final long SOON_MS = 3 * 60 * 60 * 1000;
 
     static final class Team {
         String name = "", shortName = "", score = "";
@@ -37,6 +40,8 @@ final class Scores {
     static final class Game {
         String id, league, state = "", clock = "";
         long start;
+        /** False while the league has only set the day. */
+        boolean timeKnown = true;
         final Team away = new Team(), home = new Team();
         final List<String> networks = new ArrayList<String>();
         /** The antenna network this could be on, or null. */
@@ -45,6 +50,15 @@ final class Scores {
         int local = YES;
 
         static final int YES = 0, MAYBE = 1, NO = 2;
+
+        boolean isOn() {
+            return state.equals("in");
+        }
+
+        /** Stays true for a while after the listed time, because games start late. */
+        boolean startsSoon(long now) {
+            return state.equals("pre") && timeKnown && Math.abs(start - now) <= SOON_MS;
+        }
 
         boolean has(Set<String> teams) {
             return teams.contains(home.name) || teams.contains(away.name);
@@ -89,12 +103,17 @@ final class Scores {
             if (type != null) {
                 game.state = type.optString("state");
                 game.clock = type.optString("shortDetail");
+                if (game.state.equals("pre")) {
+                    game.timeKnown = game.start > 0 && !game.clock.equals("TBD") && competition.optBoolean("timeValid", true);
+                    // The feed gives Eastern time. This is in the TV's time zone.
+                    game.clock = new SimpleDateFormat("h:mm a", Locale.US).format(new Date(game.start));
+                }
             }
             JSONArray teams = competition.optJSONArray("competitors");
             for (int t = 0; teams != null && t < teams.length(); t++) {
                 JSONObject side = teams.getJSONObject(t);
                 Team team = "home".equals(side.optString("homeAway")) ? game.home : game.away;
-                team.score = side.optString("score");
+                team.score = game.state.equals("pre") ? "" : side.optString("score"); // The feed says 0 before the start.
                 JSONObject about = side.optJSONObject("team");
                 if (about != null) {
                     team.name = about.optString("displayName");
@@ -137,18 +156,20 @@ final class Scores {
         return !team.isEmpty() && (game.home.name.equals(team) || game.away.name.equals(team));
     }
 
-    /** Only games being played right now, favorites first. */
-    static List<Game> live(List<Game> all, final Set<String> favorites, boolean onlyFavorites) {
-        List<Game> live = new ArrayList<Game>();
+    /** Games that are on or start within three hours. Favorites first, then games that are on, then by start time. */
+    static List<Game> current(List<Game> all, final Set<String> favorites, boolean onlyFavorites, long now) {
+        List<Game> current = new ArrayList<Game>();
         for (Game game : all) {
-            if (game.state.equals("in") && (!onlyFavorites || game.has(favorites))) live.add(game);
+            if ((game.isOn() || game.startsSoon(now)) && (!onlyFavorites || game.has(favorites))) current.add(game);
         }
-        Collections.sort(live, new Comparator<Game>() { // Keeps the feed's order otherwise.
+        Collections.sort(current, new Comparator<Game>() { // Keeps the feed's order otherwise.
             @Override public int compare(Game a, Game b) {
-                return (a.has(favorites) ? 0 : 1) - (b.has(favorites) ? 0 : 1);
+                if (a.has(favorites) != b.has(favorites)) return a.has(favorites) ? -1 : 1;
+                if (a.isOn() != b.isOn()) return a.isOn() ? -1 : 1;
+                return a.isOn() ? 0 : Long.compare(a.start, b.start);
             }
         });
-        return live;
+        return current;
     }
 
     private static long time(String text) {
@@ -166,7 +187,7 @@ final class Scores {
         String[][] rows = {
             {NFL, "Bears", "17", "Lions", "20", "4:12 - 3rd", "FOX"}, {NFL, "Jets", "7", "Bills", "24", "Halftime", "CBS"},
             {NFL, "Rams", "3", "49ers", "10", "11:05 - 2nd", "Prime Video"}, {MLB, "Cubs", "4", "Brewers", "2", "Top 7th", ""},
-            {MLB, "Mets", "0", "Phillies", "1", "Bot 3rd", "TBS"}};
+            {MLB, "Mets", "", "Phillies", "", "7:10 PM", "TBS"}};
         List<Game> games = new ArrayList<Game>();
         for (String[] r : rows) {
             Game g = new Game();
@@ -176,7 +197,8 @@ final class Scores {
             g.away.score = r[2];
             g.home.name = g.home.shortName = r[3];
             g.home.score = r[4];
-            g.state = "in";
+            g.state = r[2].isEmpty() ? "pre" : "in";
+            g.start = System.currentTimeMillis();
             g.clock = r[5];
             if (!r[6].isEmpty()) g.networks.add(r[6]);
             if (ANTENNA.contains(r[6])) g.antenna = r[6];

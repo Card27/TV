@@ -106,6 +106,7 @@ final class Scores {
                 JSONArray names = broadcasts.getJSONObject(b).optJSONArray("names");
                 for (int n = 0; names != null && n < names.length(); n++) {
                     String name = names.getString(n);
+                    if (name.equalsIgnoreCase("FOX")) name = "FOX"; // The feed writes "Fox".
                     if (!game.networks.contains(name)) game.networks.add(name);
                     if (game.antenna == null && ANTENNA.contains(name)) game.antenna = name;
                 }

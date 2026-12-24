@@ -78,7 +78,7 @@ final class Sources {
 
     private static String rank(Item item) {
         String port = item.port.isEmpty() ? item.label : item.port;
-        return (port.startsWith("HDMI") ? "0" : "1") + port;
+        return (port.startsWith("HDMI") ? "0" : item.key.contains("Tuner") ? "1" : "2") + port;
     }
 
     private static Intent switchTo(String inputId) {

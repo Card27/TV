@@ -73,11 +73,11 @@ final class Tile extends FrameLayout {
                 place(name, -2, -2, Gravity.START | Gravity.CENTER_VERTICAL, 110, 0, 30, 0);
                 name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 32 * u);
             } else {
-                place(picture, 76, 76, Gravity.START | Gravity.TOP, 30, 26, 0, 0);
-                place(name, -2, -2, Gravity.START | Gravity.BOTTOM, 30, 0, where.isEmpty() ? 30 : 128, 24);
-                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 38 * u);
+                place(picture, 60, 60, Gravity.START | Gravity.TOP, 24, 18, 0, 0);
+                place(name, -2, -2, Gravity.START | Gravity.BOTTOM, 26, 0, 20, 18);
+                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 34 * u);
             }
-            place(port, -2, -2, Gravity.END | Gravity.BOTTOM, 0, 0, 30, 28);
+            place(port, -2, -2, Gravity.END | Gravity.TOP, 0, 26, 26, 0);
             port.setVisibility(small ? GONE : VISIBLE);
         } else {
             port.setVisibility(GONE);

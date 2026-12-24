@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.tv.TvInputManager;
 import android.net.Uri;
@@ -40,11 +39,12 @@ import java.util.Set;
  */
 public class MainActivity extends Activity {
     private static final int LEFT = 96, GAP = 24, ROW_GAP = 36;
-    private static final int INPUT_COLUMNS = 4, INPUT_W = 414, INPUT_H = 212, SMALL_INPUT_H = 120;
+    private static final int INPUT_COLUMNS = 5, INPUT_W = 326, INPUT_H = 160, SMALL_INPUT_H = 120;
     private static final int APP_COLUMNS = 6, APP_W = 268, APP_H = 150;
-    private static final int SCORES_Y = 376, SCORES_H = 186;
-    private static final int INPUTS_Y = 604, APPS_Y = INPUTS_Y + INPUT_H + ROW_GAP;
-    /** How far the page slides when the highlight first leaves the main rows. */
+    private static final int GAME_COLUMNS = 4, GAME_W = 414, GAME_H = 186;
+    /** Only the top edge of the first app row shows until the highlight moves down. */
+    private static final int APPS_Y = 1038, INPUTS_Y = APPS_Y - ROW_GAP - INPUT_H, GAMES_Y = INPUTS_Y - ROW_GAP - GAME_H;
+    /** How far the page slides when the highlight leaves the inputs. */
     private static final int FIRST_SLIDE = INPUTS_Y - 54;
 
     private float u;
@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
     private FrameLayout page;
     private Wallpaper wallpaper;
     private View clock;
-    private LinearLayout homeBar, customizeBar;
+    private LinearLayout customizeBar;
     private TextView customizeTitle, customizeHelp;
 
     private List<Item> foundInputs = new ArrayList<Item>(), foundApps = new ArrayList<Item>();
@@ -189,31 +189,22 @@ public class MainActivity extends Activity {
 
         scoreRow = new FrameLayout(this);
         scoreRow.setClipChildren(false);
-        page.addView(scoreRow, at(0, SCORES_Y, -1, SCORES_H));
+        page.addView(scoreRow, at(0, GAMES_Y, -1, GAME_H));
 
-        homeBar = bar();
-        homeBar.addView(pill("Customize", R.drawable.ic_pen, new Runnable() {
-            @Override public void run() { setCustomizing(true); }
-        }));
-        homeBar.addView(pill("Settings", R.drawable.ic_settings, new Runnable() {
-            @Override public void run() { settingsMenu(); }
-        }));
         customizeBar = bar();
-        customizeBar.addView(pill("Wallpaper", 0, new Runnable() {
+        customizeBar.addView(pill("Wallpaper", new Runnable() {
             @Override public void run() { wallpaperMenu(); }
         }));
-        customizeBar.addView(pill("Hidden tiles", 0, new Runnable() {
+        customizeBar.addView(pill("Hidden tiles", new Runnable() {
             @Override public void run() { hiddenMenu(); }
         }));
-        customizeBar.addView(pill("Done", 0, new Runnable() {
+        customizeBar.addView(pill("Done", new Runnable() {
             @Override public void run() { setCustomizing(false); }
         }));
         // Left from the first button stays put instead of jumping down to the tiles.
-        for (LinearLayout bar : new LinearLayout[] {homeBar, customizeBar}) {
-            View first = bar.getChildAt(0);
-            first.setId(View.generateViewId());
-            first.setNextFocusLeftId(first.getId());
-        }
+        View first = customizeBar.getChildAt(0);
+        first.setId(View.generateViewId());
+        first.setNextFocusLeftId(first.getId());
         setContentView(root);
         showMode();
     }
@@ -227,18 +218,12 @@ public class MainActivity extends Activity {
         return bar;
     }
 
-    private TextView pill(String text, int icon, final Runnable action) {
+    private TextView pill(String text, final Runnable action) {
         final TextView pill = new TextView(this);
         pill.setText(text);
         style(pill, 28, "sans-serif-medium");
         pill.setGravity(Gravity.CENTER);
         pill.setPadding(px(30), 0, px(30), 0);
-        if (icon != 0) {
-            Drawable drawable = getResources().getDrawable(icon, null).mutate();
-            drawable.setBounds(0, 0, px(36), px(36));
-            pill.setCompoundDrawables(drawable, null, null, null);
-            pill.setCompoundDrawablePadding(px(14));
-        }
         pill.setFocusable(true);
         pill.setClickable(true);
         View.OnFocusChangeListener look = new View.OnFocusChangeListener() {
@@ -249,8 +234,6 @@ public class MainActivity extends Activity {
                 if (on) shape.setStroke(px(6), 0xFFF3C24F);
                 pill.setBackground(shape);
                 pill.setTextColor(on ? 0xFF14213A : 0xFFFFFFFF);
-                Drawable drawable = pill.getCompoundDrawables()[0];
-                if (drawable != null) drawable.setTint(on ? 0xFF14213A : 0xFFFFFFFF);
                 if (on) slideTo(0);
             }
         };
@@ -328,9 +311,14 @@ public class MainActivity extends Activity {
             put(inputs.get(i), LEFT + n % INPUT_COLUMNS * (INPUT_W + GAP), top, INPUT_W, SMALL_INPUT_H, true);
             bottom = top + SMALL_INPUT_H + ROW_GAP;
         }
+        put(settings, LEFT, bottom, INPUT_W, SMALL_INPUT_H, true);
+        bottom += SMALL_INPUT_H + ROW_GAP;
         page.getLayoutParams().height = px(Math.max(1080 + FIRST_SLIDE, bottom + 54));
         page.requestLayout();
     }
+
+    /** The last tile. It is not in the lists, so it can't be moved or hidden. */
+    private final Item settings = new Item("settings", true, "Settings", "", null, false);
 
     private void put(final Item item, int x, int y, int width, int height, boolean small) {
         Tile tile = tiles.get(item.key);
@@ -339,12 +327,14 @@ public class MainActivity extends Activity {
             tiles.put(item.key, tile);
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    if (customizing) tileMenu(item); else open(item);
+                    if (item == settings) settingsMenu();
+                    else if (customizing) tileMenu(item);
+                    else open(item);
                 }
             });
             tile.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View v) {
-                    tileMenu(item);
+                    if (item == settings) settingsMenu(); else tileMenu(item);
                     return true;
                 }
             });
@@ -355,14 +345,15 @@ public class MainActivity extends Activity {
         } else {
             tile.setLayoutParams(at(x, y, width, height));
         }
-        tile.set(choices.name(item), item.isInput ? choices.icon(item) : 0, small);
+        int icon = item == settings ? R.drawable.ic_settings : item.isInput ? choices.icon(item) : 0;
+        tile.set(choices.name(item), icon, small);
         tileBottom.put(item.key, y + height);
     }
 
     private void slideToTile(Item item) {
         Integer bottom = tileBottom.get(item.key);
         if (bottom == null) return;
-        slideTo(bottom <= APPS_Y + APP_H ? 0 : Math.max(FIRST_SLIDE, bottom + 54 - 1080));
+        slideTo(bottom <= INPUTS_Y + INPUT_H ? 0 : Math.max(FIRST_SLIDE, bottom + 54 - 1080));
     }
 
     private void slideTo(int units) {
@@ -387,14 +378,13 @@ public class MainActivity extends Activity {
         customizing = on;
         showMode();
         Tile first = firstTile();
-        if (first != null) first.requestFocus(); else (on ? customizeBar : homeBar).requestFocus();
+        if (first != null) first.requestFocus(); else page.requestFocus();
     }
 
     private void showMode() {
         int home = customizing ? View.GONE : View.VISIBLE, custom = customizing ? View.VISIBLE : View.GONE;
         clock.setVisibility(home);
         scoreRow.setVisibility(home);
-        homeBar.setVisibility(home);
         customizeTitle.setVisibility(custom);
         customizeHelp.setVisibility(custom);
         customizeBar.setVisibility(custom);
@@ -450,7 +440,7 @@ public class MainActivity extends Activity {
                 if (!list(item).isEmpty()) {
                     tiles.get(list(item).get(Math.min(index, list(item).size() - 1)).key).requestFocus();
                 }
-                toast(choices.name(item) + " is hidden. Bring it back in Customize, Hidden tiles.");
+                toast(choices.name(item) + " is hidden. Bring it back in Settings, Customize home.");
             }
         });
         menu(choices.name(item), labels, actions);
@@ -660,9 +650,9 @@ public class MainActivity extends Activity {
         cards.clear();
         for (int i = 0; i < live.size(); i++) {
             final Scores.Game game = live.get(i);
-            final int left = i * (INPUT_W + GAP);
+            final int left = i * (GAME_W + GAP);
             GameCard card = old.remove(game.id);
-            FrameLayout.LayoutParams params = at(LEFT + left, 0, INPUT_W, SCORES_H);
+            FrameLayout.LayoutParams params = at(LEFT + left, 0, GAME_W, GAME_H);
             if (card == null) {
                 card = new GameCard(this, u);
                 scoreRow.addView(card, params);
@@ -679,7 +669,7 @@ public class MainActivity extends Activity {
                     if (!on) return;
                     slideTo(0);
                     // Four fit. Going further right slides the row.
-                    int over = Math.max(0, left + INPUT_W - (1920 - 2 * LEFT));
+                    int over = Math.max(0, left + GAME_W - (1920 - 2 * LEFT));
                     scoreRow.animate().translationX(-px(over)).setDuration(220).start();
                 }
             });
@@ -688,12 +678,12 @@ public class MainActivity extends Activity {
             lostFocus |= gone.isFocused();
             scoreRow.removeView(gone);
         }
-        if (live.size() <= INPUT_COLUMNS) scoreRow.setTranslationX(0);
+        if (live.size() <= GAME_COLUMNS) scoreRow.setTranslationX(0);
         if (lostFocus && firstTile() != null) firstTile().requestFocus();
         return !live.isEmpty();
     }
 
-    /** Such as "FOX 4", "FOX 4 or Ticket", "Sunday Ticket" or "Prime Video". */
+    /** Such as "FOX 4.1", "FOX 4.1 or Ticket", "Sunday Ticket" or "Prime Video". */
     private String channelText(Scores.Game game) {
         if (game.antenna == null) return game.networks.isEmpty() ? "" : game.networks.get(0);
         if (game.local == Scores.Game.NO) return "Sunday Ticket";
@@ -722,7 +712,7 @@ public class MainActivity extends Activity {
             boolean carries = false;
             for (String network : game.networks) {
                 String n = network.toLowerCase();
-                carries |= name.contains(n) || n.contains(name) || (n.startsWith("prime") && name.contains("prime video"));
+                carries |= name.contains(n) || (name.length() > 2 && n.contains(name)) || (n.startsWith("prime") && name.contains("prime video"));
             }
             if (ticket || carries) {
                 labels.add(app.label + (ticket ? ": Sunday Ticket" : ""));
@@ -835,6 +825,10 @@ public class MainActivity extends Activity {
     private void settingsMenu() {
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
+        labels.add("Customize home");
+        actions.add(new Runnable() {
+            @Override public void run() { setCustomizing(true); }
+        });
         labels.add("TV settings");
         actions.add(new Runnable() {
             @Override public void run() { start(new Intent(Settings.ACTION_SETTINGS)); }

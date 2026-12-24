@@ -1,0 +1,10 @@
+http://10.0.2.15:8765/pjcmhsxm
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+Not here. Scan the code on the TV again. 404
+The TV can't use that file. 400
+Saved 200
+ closed 000

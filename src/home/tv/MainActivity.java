@@ -1151,6 +1151,10 @@ public class MainActivity extends Activity {
         actions.add(guarded(new Runnable() {
             @Override public void run() { showUpdates(); }
         }));
+        labels.add("Playback and button check");
+        actions.add(guarded(new Runnable() {
+            @Override public void run() { showCheck(); }
+        }));
         menu("Settings", labels, actions);
     }
 
@@ -1455,6 +1459,18 @@ public class MainActivity extends Activity {
                             }
                         })
                 .setNegativeButton("Close", null).show();
+    }
+
+    /** Shows which apps say they are playing and which remote buttons can be seen, as it happens. */
+    private void showCheck() {
+        final AlertDialog box = new AlertDialog.Builder(this).setTitle("Playback and button check")
+                .setMessage(CheckLog.text()).setNegativeButton("Close", null).show();
+        CheckLog.onChange = new Runnable() {
+            @Override public void run() { box.setMessage(CheckLog.text()); }
+        };
+        box.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) { CheckLog.onChange = null; }
+        });
     }
 
     private void updateStatusChanged() {

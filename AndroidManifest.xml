@@ -33,6 +33,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Both stay off until they are allowed on the TV. The permissions mean only Android itself can start them. -->
+        <service android:name="home.tv.PlaybackWatcher" android:label="@string/playback_name" android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name="home.tv.ButtonWatcher" android:label="@string/buttons_name" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/buttons" />
+        </service>
         <receiver android:name="home.tv.UpdateReceiver" android:exported="false" />
     </application>
 </manifest>

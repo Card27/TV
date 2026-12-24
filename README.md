@@ -30,6 +30,7 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/Choices.java`: saves what was picked in Settings and Customize, on the TV only
 - `src/home/tv/Tile.java`, `Wallpaper.java`: draw the tiles and the background
 - `src/home/tv/PhotoServer.java`, `QrCode.java`, `res/raw/photo.html`: the page for sending a photo from a phone
+- `src/home/tv/PlaybackWatcher.java`, `ButtonWatcher.java`, `CheckLog.java`: notice playback in other apps and remote buttons, once allowed on the TV
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates
 - `build.sh`: turns the source into an APK
-- `.github/try-app.sh`, `try-home.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch
+- `.github/try-app.sh`, `try-home.sh`, `try-lights.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch

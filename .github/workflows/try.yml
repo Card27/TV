@@ -1,6 +1,6 @@
 name: Try on a virtual TV
 
-# Runs the app on an Android TV emulator and puts screenshots on the branches "screens-app" and "screens-home".
+# Runs the app on an Android TV emulator and puts screenshots on branches such as "screens-app".
 on:
   push:
     branches: [home-screen]
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, home]
+        part: [app, home, lights]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:

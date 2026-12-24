@@ -1,1 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?><resources><string name="app_name">TV Home</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TV Home</string>
+    <string name="buttons_name">TV Home remote buttons</string>
+    <string name="buttons_about">Lets TV Home see which button is pressed on the remote. It can\'t read the screen.</string>
+    <string name="playback_name">TV Home playback</string>
+</resources>

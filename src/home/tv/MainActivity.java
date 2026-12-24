@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     private List<Item> orderBeforeGrab;
     private boolean sample;
     private int loads;
+    private boolean started;
 
     private final Handler handler = new Handler();
     private final Runnable reload = new Runnable() {
@@ -187,6 +188,12 @@ public class MainActivity extends Activity {
         customizeBar.addView(pill("Done", 0, new Runnable() {
             @Override public void run() { setCustomizing(false); }
         }));
+        // Left from the first button stays put instead of jumping down to the tiles.
+        for (LinearLayout bar : new LinearLayout[] {homeBar, customizeBar}) {
+            View first = bar.getChildAt(0);
+            first.setId(View.generateViewId());
+            first.setNextFocusLeftId(first.getId());
+        }
         setContentView(root);
         showMode();
     }
@@ -268,7 +275,9 @@ public class MainActivity extends Activity {
         tiles.clear();
         place();
         Tile target = tiles.get(focused);
-        if (target == null && (focused != null || getCurrentFocus() == null)) target = firstTile();
+        // The first time, Android has already put the highlight on a button, before there were any tiles.
+        if (target == null && (!started || focused != null || getCurrentFocus() == null)) target = firstTile();
+        started = true;
         if (target != null) target.requestFocus();
     }
 

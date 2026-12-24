@@ -15,13 +15,18 @@ key $U; shot 05-top-bar
 key $L $L $OK; shot 06-customize
 key $R $OK; shot 07-menu
 key $OK; shot 08-grabbed
-key $R; shot 09-moved
-key $OK; shot 10-dropped
+key $R $D; shot 09-moved
+key $U $OK; shot 10-dropped
 key $OK $D $D $OK; shot 11-rename
-adb shell input text "Mini" ; shot 12-typed
-key $BACK $BACK; shot 13-after-rename
+adb shell input text "Mini"; shot 12-typed
+key 66; shot 13-entered
+key $BACK; shot 14-after-rename
+key $L $L $L $L $OK $D $D $D $D $OK; shot 15-hidden
+key $U $U $OK; shot 16-wallpaper-menu
+key $D $OK; shot 17-dusk
+key $BACK; shot 18-done
 adb shell am force-stop home.tv
-adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; shot 14-restarted
+adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; shot 19-restarted
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -iE 'home\.tv|AndroidRuntime' | tail -200 > shots/log.txt
 adb shell dumpsys activity activities | grep -m3 -i resumed > shots/top.txt

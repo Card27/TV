@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
     private final Map<String, Tile> tiles = new HashMap<String, Tile>();
     private final Map<String, Integer> tileBottom = new HashMap<String, Integer>();
 
-    private AlertDialog photoBox;
+    private AlertDialog photoBox, buttonBox, checkBox;
     /** "Who's watching?", or null when it isn't showing. */
     private View picker;
     private boolean mayClosePicker;
@@ -149,6 +149,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(screen);
+        if (checkBox != null) checkBox.dismiss();
         super.onDestroy();
     }
 
@@ -178,6 +179,8 @@ public class MainActivity extends Activity {
         profiles.rememberLeaving();
         // Also stops the photo page.
         if (photoBox != null) photoBox.dismiss();
+        // Otherwise a button pressed in another app would be picked for the lights.
+        if (buttonBox != null) buttonBox.dismiss();
     }
 
     private void reloadSoon() {
@@ -1280,6 +1283,7 @@ public class MainActivity extends Activity {
                 if (!isDestroyed()) pickForButton(key);
             }
         };
+        buttonBox = box;
         box.show();
     }
 
@@ -1630,6 +1634,7 @@ public class MainActivity extends Activity {
     private void showCheck() {
         final AlertDialog box = new AlertDialog.Builder(this).setTitle("Playback and button check")
                 .setMessage(CheckLog.text()).setNegativeButton("Close", null).show();
+        checkBox = box;
         CheckLog.onChange = new Runnable() {
             @Override public void run() { box.setMessage(CheckLog.text()); }
         };

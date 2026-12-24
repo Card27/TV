@@ -42,7 +42,8 @@ public class ButtonWatcher extends AccessibilityService {
         }
         if (event.getRepeatCount() > 0) return key.equals(used);
         String name = KeyEvent.keyCodeToString(event.getKeyCode()).replace("KEYCODE_", "");
-        CheckLog.button(name + " (" + event.getKeyCode() + ", scan " + event.getScanCode() + ")");
+        // Only while the check screen is open, so that a PIN typed on the remote is never noted.
+        if (CheckLog.onChange != null) CheckLog.button(name + " (" + event.getKeyCode() + ", scan " + event.getScanCode() + ")");
         if (isNeeded(event.getKeyCode())) return false;
         Listener listener = next;
         if (listener != null) {

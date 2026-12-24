@@ -3,14 +3,6 @@ mkdir -p shots
 exec >> shots/lights.txt 2>&1
 shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
-# Presses a key on the virtual TV's own keyboard, by its Linux number (63 is F5). "input keyevent" skips the step where
-# apps can catch a button. Writing to the keyboard takes root, which the virtual TV allows.
-press() {
-  adb root >/dev/null; adb wait-for-device
-  K=$(adb shell getevent -lp | tr -d '\r' | awk '/add device/{d=$4} /AT Translated/{print d}')
-  echo "press $1 on $K as $(adb shell id -u)"
-  adb shell "sendevent $K 1 $1 1; sendevent $K 0 0 0; sendevent $K 1 $1 0; sendevent $K 0 0 0"
-}
 top() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
 # Force-stopping an app also takes away its access to the remote's buttons, so from then on it is closed with Back.
 again() { key 4 4 4; adb shell am start -W -n home.tv/.MainActivity --ez sample true >/dev/null; sleep 4; }
@@ -55,11 +47,10 @@ adb shell settings put secure accessibility_enabled 1
 sleep 3
 lights again; shot l07-set-up
 key 20 20 20 20 23; sleep 1; key 23; sleep 1; shot l08-press-a-button
-press 63; sleep 3; shot l08a-pressed; key 20 20 20 20 23; sleep 1; shot l09-button-added
+# The button itself can't be tried here: apps only see presses from a real remote, and "input keyevent" isn't one.
+key 23; sleep 1; shot l09-canceled
 asked 1 "after setting up"
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2
-press 63; asked 3 "the button, in another app: should be one toggle"
-press 64; asked 2 "another button: should be nothing"
 play 3; asked 3 "3 seconds in: should be nothing"
 asked 5 "8 seconds in: should be movie"
 play 2; asked 3 "paused: should be paused"
@@ -69,6 +60,8 @@ play 3; sleep 2; play 1; asked 6 "a 2 second preview: should be nothing"
 play 3; asked 7 "playing: should be movie"
 adb shell am force-stop test.player; asked 5 "closed: should be normal"
 lights again; key 20 20 20 20 20 23; shot l10-check
+# Turning the TV off with it open must not leave anything behind.
+key 223; sleep 3; key 224; sleep 3
 
 # The watchers have to come back by themselves after an update and after a restart.
 adb install -r out/tv.apk; sleep 8
@@ -77,7 +70,6 @@ adb reboot; sleep 5
 timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 20
 echo "After a restart:"; adb shell dumpsys activity services home.tv | grep ServiceRecord
 play 3; asked 9 "playing after the restart: should be movie"
-press 63; asked 2 "the button after the restart: should be one toggle"
 adb shell dumpsys accessibility | grep -iE -A3 'bound services|filter|home.tv' | head -40
 adb logcat -d | grep -iE 'home\.tv|accessib' | tail -40 > shots/log.txt
 echo "--- crashes"

@@ -68,8 +68,22 @@ lights again; key 20 20 20 20 20 20 23; shot l10-check
 # Turning the TV off with it open must not leave anything behind.
 key 223; sleep 3; key 224; sleep 3
 
+# Losing the button access, the way the real TV takes it away. With the permission, TV Home turns it on again.
+buttons() { echo "$1: $(adb shell settings get secure enabled_accessibility_services) / $(adb shell dumpsys activity services home.tv | grep -c 'ServiceRecord.*ButtonWatcher') running"; }
+adb shell settings delete secure enabled_accessibility_services; sleep 2; again; sleep 6
+buttons "Taken away, without the permission"
+adb shell pm grant home.tv android.permission.WRITE_SECURE_SETTINGS
+adb shell settings put secure enabled_accessibility_services other.app/other.app.Service
+again; sleep 6; buttons "Taken away, with the permission"
+adb shell am force-stop home.tv; sleep 1; buttons "Force-stopped"
+top; sleep 6; buttons "Opened again"
+lights again; key 20 20 20 20 23; sleep 1; shot l11-buttons; key 20 23; sleep 8; buttons "Turned off in TV Home"
+again; sleep 6; buttons "Still off"
+lights again; key 20 20 20 20 23; sleep 1; key 20 23; sleep 8; buttons "Turned on in TV Home"
+adb shell settings delete secure enabled_accessibility_services
+
 # The watchers have to come back by themselves after an update and after a restart.
-adb install -r out/tv.apk; sleep 8
+adb install -r out/tv.apk; sleep 14
 echo "After an update:"; adb shell dumpsys activity services home.tv | grep ServiceRecord
 adb reboot; sleep 5
 timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 20

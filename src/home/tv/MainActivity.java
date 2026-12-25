@@ -164,6 +164,7 @@ public class MainActivity extends Activity {
             @Override public void run() { updateStatusChanged(); }
         };
         Updater.check(this, false);
+        ButtonWatcher.restore(this);
     }
 
     @Override
@@ -1329,7 +1330,14 @@ public class MainActivity extends Activity {
         actions.add(new Runnable() {
             @Override public void run() { addButton(); }
         });
-        menu("Remote buttons", labels, actions);
+        if (ButtonWatcher.mayRestore(this)) {
+            final boolean wanted = ButtonWatcher.wanted(this);
+            labels.add(wanted ? "Stop watching the remote" : "Watch the remote");
+            actions.add(new Runnable() {
+                @Override public void run() { ButtonWatcher.setWanted(MainActivity.this, !wanted); }
+            });
+        }
+        menu(ButtonWatcher.on ? "Remote buttons" : "Remote buttons (the TV has them turned off)", labels, actions);
     }
 
     private static String buttonName(String key) {

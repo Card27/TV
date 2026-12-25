@@ -1,0 +1,46 @@
+Performing Streamed Install
+Success
+--- start
+START u0 {flg=0x840000 cmp=com.android.systemui/.sensorprivacy.television.TvSensorPrivacyChangedActivity (has extras)} with LAUNCH_SINGLE_TOP from uid 1000 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+START u0 {flg=0x840000 cmp=com.android.systemui/.sensorprivacy.television.TvSensorPrivacyChangedActivity (has extras)} with LAUNCH_SINGLE_TOP from uid 1000 (BAL_ALLOW_ALLOWLISTED_UID) result code=3
+START u0 {flg=0x840000 cmp=com.android.systemui/.sensorprivacy.television.TvSensorPrivacyChangedActivity (has extras)} with LAUNCH_SINGLE_TOP from uid 1000 (BAL_ALLOW_ALLOWLISTED_UID) result code=3
+START u0 {flg=0x840000 cmp=com.android.systemui/.sensorprivacy.television.TvSensorPrivacyChangedActivity (has extras)} with LAUNCH_SINGLE_TOP from uid 1000 (BAL_ALLOW_ALLOWLISTED_UID) result code=3
+START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.android.tv.settings/.system.FallbackHome (has extras)} with LAUNCH_MULTIPLE from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.android.tv.provision/.DefaultActivity (has extras)} with LAUNCH_MULTIPLE from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+--- CBS, no channel number
+START u0 {act=android.intent.action.VIEW dat=sample: flg=0x10000000} with LAUNCH_MULTIPLE from uid 10122 result code=-91
+Saved:     <string name="channel_FOX"></string>
+    <string name="channel_NBC"></string>
+    <string name="channel_CBS">5.1</string>
+    <string name="channel_ABC"></string>
+--- start again
+--- CBS, asking
+START u0 {act=android.content.pm.action.REQUEST_PERMISSIONS pkg=com.google.android.permissioncontroller cmp=com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity (has extras)} with LAUNCH_MULTIPLE from uid 10122 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+--- said no
+START u0 {act=android.intent.action.VIEW dat=sample: flg=0x10000000} with LAUNCH_MULTIPLE from uid 10122 result code=-91
+--- start with permission
+--- CBS, no channels listed
+START u0 {act=android.intent.action.VIEW dat=sample: flg=0x10000000} with LAUNCH_MULTIPLE from uid 10122 result code=-91
+Row: 0 _id=6, input_id=sample/Antenna, display_number=4-1, package_name=com.android.shell
+Row: 1 _id=7, input_id=sample/Antenna, display_number=5-1, package_name=com.android.shell
+Row: 2 _id=8, input_id=sample/Antenna, display_number=41-1, package_name=com.android.shell
+--- start with channels
+--- CBS 5.1
+START u0 {act=android.intent.action.VIEW dat=content://android.media.tv/... flg=0x10000000 cmp=com.tcl.tv/com.tcl.player.TVActivity} with LAUNCH_MULTIPLE from uid 10122 result code=-92
+START u0 {act=android.intent.action.VIEW dat=content://android.media.tv/... flg=0x10000000 cmp=com.android.tv/.MainActivity} with LAUNCH_SINGLE_TASK from uid 10122 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+START u0 {cmp=com.android.tv/.onboarding.OnboardingActivity (has extras)} with LAUNCH_SINGLE_TOP from uid 10081 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+Serving...
+All files should be loaded. Notifying the device.
+Performing Incremental Install
+Success
+Install command complete in 386 ms
+--- start with Paramount+
+--- CBS, two ways
+--- picked Paramount+
+START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=test.paramount/test.player.Player} with LAUNCH_SINGLE_TASK from uid 10122 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+--- Prime Video, not installed
+Removed:     <set name="removed_games">
+        <string>2026359 sample0</string>
+        <string>2026359 sample5</string>
+    </set>

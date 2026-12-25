@@ -17,16 +17,24 @@ final class Mood {
     private final Handler handler = new Handler();
     /** The last word from each session, by a key that stays the same for that session. */
     private final Map<Object, String> sessions = new HashMap<Object, String>();
-    private String current = Lights.STOPPED, next = Lights.STOPPED;
+    private String next = Lights.STOPPED;
+    /** The same for the whole app, so that turning movie lighting on or off can act on it. */
+    private static String current = Lights.STOPPED;
     private final Runnable change = new Runnable() {
         @Override public void run() {
             current = next;
-            Lights.run(context, current);
+            if (Lights.automatic(context)) Lights.run(context, current);
         }
     };
 
     Mood(Context context) {
         this.context = context;
+        current = Lights.STOPPED;
+    }
+
+    /** Movie lighting was turned on or off. In the middle of a movie, the lights change right away. */
+    static void switched(Context context, boolean on) {
+        if (!current.equals(Lights.STOPPED)) Lights.run(context, on ? current : Lights.STOPPED);
     }
 
     /** Tells it that a session is now PLAYING, PAUSED or STOPPED. Null means it is loading, which changes nothing. */

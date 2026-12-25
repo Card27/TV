@@ -1199,6 +1199,14 @@ public class MainActivity extends Activity {
         actions.add(new Runnable() {
             @Override public void run() { lightButtons(); }
         });
+        final boolean automatic = Lights.automatic(this);
+        labels.add("Movie lighting: " + (automatic ? "on" : "off"));
+        actions.add(new Runnable() {
+            @Override public void run() {
+                Lights.setAutomatic(MainActivity.this, !automatic);
+                lightSettings();
+            }
+        });
         labels.add("Playback and button check");
         actions.add(new Runnable() {
             @Override public void run() { showCheck(); }
@@ -1271,6 +1279,8 @@ public class MainActivity extends Activity {
         if (when.startsWith("button_")) {
             names.add("Turn it off, so it does nothing");
             actions.add(Lights.OFF);
+            names.add("Turn movie lighting on and off");
+            actions.add(Lights.SWITCH);
         }
         for (Lights.Action action : found) {
             names.add(action.name);

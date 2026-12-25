@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -49,6 +50,8 @@ final class Lights {
 
     /** For a button that should do nothing, not even what the TV uses it for. */
     static final Action OFF = new Action("off", "turned off");
+    /** For a button that turns movie lighting on and off. */
+    static final Action SWITCH = new Action("switch", "movie lighting on/off");
 
     /** One at a time, so that a quick pause and play arrive in order. */
     private static final ExecutorService line = Executors.newSingleThreadExecutor();
@@ -79,6 +82,16 @@ final class Lights {
         if (action == null) edit.remove("do_" + when).remove("name_" + when);
         else edit.putString("do_" + when, action.id).putString("name_" + when, action.name);
         edit.apply();
+    }
+
+    /** Movie lighting: whether playing, pausing and stopping change the lights. Buttons always do. */
+    static boolean automatic(Context context) {
+        return prefs(context).getBoolean("automatic", true);
+    }
+
+    static void setAutomatic(Context context, boolean on) {
+        prefs(context).edit().putBoolean("automatic", on).apply();
+        Mood.switched(context, on);
     }
 
     static String buttonKey(int keyCode, int scanCode) {
@@ -178,7 +191,13 @@ final class Lights {
     static void run(Context context, String when) {
         final Action action = chosen(context, when);
         final SharedPreferences prefs = prefs(context);
-        if (action == null || action.id.equals(OFF.id) || !connected(context)) return;
+        if (action == null || action.id.equals(OFF.id)) return;
+        if (action.id.equals(SWITCH.id)) {
+            setAutomatic(context, !automatic(context));
+            Toast.makeText(context, automatic(context) ? "Movie lighting is on" : "Movie lighting is off", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!connected(context)) return;
         line.execute(new Runnable() {
             @Override public void run() {
                 String outcome = "done";

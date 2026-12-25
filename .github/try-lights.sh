@@ -22,7 +22,7 @@ adb logcat -c
 adb install out/tv.apk; adb install /tmp/pa.apk
 
 lights top; shot l01-not-connected
-key 20 20 23; sleep 1; shot l02-connect
+key 20 20 20 23; sleep 1; shot l02-connect
 adb shell uiautomator dump /sdcard/window.xml >/dev/null
 address=$(adb shell cat /sdcard/window.xml | grep -o 'http://[0-9.:]*/[a-z0-9]*' | head -1)
 adb forward tcp:8765 tcp:8765
@@ -59,7 +59,12 @@ play 1; asked 5 "stopped: should be normal"
 play 3; sleep 2; play 1; asked 6 "a 2 second preview: should be nothing"
 play 3; asked 7 "playing: should be movie"
 adb shell am force-stop test.player; asked 5 "closed: should be normal"
-lights again; key 20 20 20 20 20 23; shot l10-check
+lights again; key 20 20 20 20 20 23; shot l10a-lighting-off
+play 3; asked 7 "playing with movie lighting off: should be nothing"
+play 1; asked 5 "stopped with it off: should be nothing"
+lights again; key 20 20 20 20 20 23; sleep 1; play 3; asked 7 "playing with it on again: should be movie"
+adb shell am force-stop test.player; asked 5 "closed: should be normal"
+lights again; key 20 20 20 20 20 20 23; shot l10-check
 # Turning the TV off with it open must not leave anything behind.
 key 223; sleep 3; key 224; sleep 3
 

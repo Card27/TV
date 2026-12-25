@@ -22,7 +22,7 @@ adb logcat -c
 adb install out/tv.apk; adb install /tmp/pa.apk
 
 lights top; shot l01-not-connected
-key 20 23; sleep 1; shot l02-connect
+key 20 20 23; sleep 1; shot l02-connect
 adb shell uiautomator dump /sdcard/window.xml >/dev/null
 address=$(adb shell cat /sdcard/window.xml | grep -o 'http://[0-9.:]*/[a-z0-9]*' | head -1)
 adb forward tcp:8765 tcp:8765
@@ -34,9 +34,9 @@ send '{"address":"10.0.2.2","token":"bad"}'
 send '{"address":"10.0.2.2:9","token":"good-token"}'
 send '{"address":"10.0.2.2","token":"good-token"}'
 asked 0 "connecting"; shot l03-connected
-key 23; sleep 2; shot l04-choices; key 20 20 23 # Movie
-sleep 1; key 20 23; sleep 2; key 20 20 20 23 # Paused
-sleep 1; key 20 20 23; sleep 2; key 20 23 # Lights normal
+key 23; sleep 2; shot l04-choices; key 20 23 # Movie
+sleep 1; key 20 23; sleep 2; key 20 20 23 # Paused
+sleep 1; key 20 20 23; sleep 2; key 23 # Lights normal
 sleep 1; key 20 20 20 23; shot l05-apps
 # Tick every app, so the stand-in is one of them.
 for i in 1 2 3 4 5 6 7 8; do key 23 20; done; shot l06-apps-ticked

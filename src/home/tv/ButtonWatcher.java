@@ -49,9 +49,9 @@ public class ButtonWatcher extends AccessibilityService {
         if (listener != null) {
             next = null;
             listener.pressed(key, name);
-        } else if (Lights.connected(this) && Lights.chosen(this, key) != null) {
+        } else if (Lights.chosen(this, key) != null) {
             Lights.run(this, key);
-        } else {
+        } else if (CheckLog.onChange == null) { // While the check screen is open, buttons only show up there.
             return false;
         }
         used = key;

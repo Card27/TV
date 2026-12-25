@@ -47,6 +47,9 @@ final class Lights {
     /** When something plays, is paused, and is over. */
     static final String PLAYING = "playing", PAUSED = "paused", STOPPED = "stopped";
 
+    /** For a button that should do nothing, not even what the TV uses it for. */
+    static final Action OFF = new Action("off", "turned off");
+
     /** One at a time, so that a quick pause and play arrive in order. */
     private static final ExecutorService line = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -175,7 +178,7 @@ final class Lights {
     static void run(Context context, String when) {
         final Action action = chosen(context, when);
         final SharedPreferences prefs = prefs(context);
-        if (action == null || !connected(context)) return;
+        if (action == null || action.id.equals(OFF.id) || !connected(context)) return;
         line.execute(new Runnable() {
             @Override public void run() {
                 String outcome = "done";

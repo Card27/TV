@@ -149,7 +149,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(screen);
-        if (checkBox != null) checkBox.dismiss();
         super.onDestroy();
     }
 
@@ -179,8 +178,9 @@ public class MainActivity extends Activity {
         profiles.rememberLeaving();
         // Also stops the photo page.
         if (photoBox != null) photoBox.dismiss();
-        // Otherwise a button pressed in another app would be picked for the lights.
+        // Otherwise a button pressed in another app would be picked for the lights, or do nothing.
         if (buttonBox != null) buttonBox.dismiss();
+        if (checkBox != null) checkBox.dismiss();
     }
 
     private void reloadSoon() {
@@ -1194,11 +1194,11 @@ public class MainActivity extends Activity {
             actions.add(new Runnable() {
                 @Override public void run() { pickLightApps(); }
             });
-            labels.add("Remote buttons: " + Lights.buttons(this).size());
-            actions.add(new Runnable() {
-                @Override public void run() { lightButtons(); }
-            });
         }
+        labels.add("Remote buttons: " + Lights.buttons(this).size());
+        actions.add(new Runnable() {
+            @Override public void run() { lightButtons(); }
+        });
         labels.add("Playback and button check");
         actions.add(new Runnable() {
             @Override public void run() { showCheck(); }
@@ -1249,6 +1249,10 @@ public class MainActivity extends Activity {
 
     /** Asks Home Assistant what there is and saves the one that is picked. */
     private void pickAction(final String when, final Runnable after) {
+        if (!Lights.connected(this)) { // Only buttons can be set up before then.
+            pickFrom(when, new ArrayList<Lights.Action>(), after);
+            return;
+        }
         Lights.list(this, new Lights.Result<List<Lights.Action>>() {
             @Override public void done(final List<Lights.Action> found, String problem) {
                 if (isDestroyed() || !showing) return;
@@ -1256,15 +1260,28 @@ public class MainActivity extends Activity {
                     toast(problem);
                     return;
                 }
-                String[] names = new String[found.size() + 1];
-                names[0] = "Nothing";
-                for (int i = 0; i < found.size(); i++) names[i + 1] = found.get(i).name;
-                pick("What should happen?", names, new Picked() {
-                    @Override public void picked(int index) {
-                        Lights.choose(MainActivity.this, when, index == 0 ? null : found.get(index - 1));
-                        after.run();
-                    }
-                });
+                pickFrom(when, found, after);
+            }
+        });
+    }
+
+    private void pickFrom(final String when, List<Lights.Action> found, final Runnable after) {
+        List<String> names = new ArrayList<String>();
+        final List<Lights.Action> actions = new ArrayList<Lights.Action>();
+        if (when.startsWith("button_")) {
+            names.add("Turn it off, so it does nothing");
+            actions.add(Lights.OFF);
+        }
+        for (Lights.Action action : found) {
+            names.add(action.name);
+            actions.add(action);
+        }
+        names.add(when.startsWith("button_") ? "Give it back to the TV" : "Nothing");
+        actions.add(null);
+        pick("What should happen?", names.toArray(new String[0]), new Picked() {
+            @Override public void picked(int index) {
+                Lights.choose(MainActivity.this, when, actions.get(index));
+                after.run();
             }
         });
     }
@@ -1307,7 +1324,9 @@ public class MainActivity extends Activity {
 
     private static String buttonName(String key) {
         if (key.startsWith("button_scan_")) return "Button " + key.substring(12);
-        return KeyEvent.keyCodeToString(Integer.parseInt(key.substring(7))).replace("KEYCODE_", "").replace('_', ' ');
+        String name = KeyEvent.keyCodeToString(Integer.parseInt(key.substring(7))).replace("KEYCODE_", "").replace('_', ' ');
+        // Android has no names for buttons the TV's maker added.
+        return Character.isDigit(name.charAt(0)) && name.length() > 1 ? "Button " + name : name;
     }
 
     private void pickForButton(String key) {
@@ -1322,7 +1341,7 @@ public class MainActivity extends Activity {
             return;
         }
         final AlertDialog box = new AlertDialog.Builder(this).setTitle("Press the button to use")
-                .setMessage("It will only control the lights from then on. Arrows, OK, Back, Home and Power can't be used.")
+                .setMessage("The TV won't use it for anything else from then on. Arrows, OK, Back, Home and Power can't be used.")
                 .setNegativeButton("Cancel", null).create();
         box.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override public void onDismiss(DialogInterface d) { ButtonWatcher.next = null; }

@@ -34,6 +34,6 @@ adb shell settings put secure screensaver_components com.example/.Other
 start true; settings "After the TV changed it"
 saver; key 23; sleep 1; settings "Turned off"
 start true; settings "Opened again"
-start false; sleep 5; shot s12-real-games
+adb shell cmd alarm set-timezone America/Chicago; start false; sleep 5; shot s12-real-games
 adb logcat -d -b crash
 adb logcat -d | grep -iE 'dream' | tail -60 > shots/dreamlog.txt

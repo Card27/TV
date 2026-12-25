@@ -174,6 +174,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         showing = false;
+        closePreview();
         feed.stop();
         TvInputManager manager = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         if (manager != null) manager.unregisterCallback(inputChanges);
@@ -654,6 +655,10 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (preview != null) { // Any button closes it, and does nothing else.
+            if (down) closePreview();
+            return true;
+        }
         if (grabbed != null) {
             boolean first = down && event.getRepeatCount() == 0;
             switch (key) {
@@ -1137,6 +1142,16 @@ public class MainActivity extends Activity {
 
     // ---- Screen saver ----
 
+    /** The screen saver when it was started from Settings, or null. */
+    private View preview;
+
+    private boolean closePreview() {
+        if (preview == null) return false;
+        root.removeView(preview);
+        preview = null;
+        return true;
+    }
+
     private void saverSettings() {
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
@@ -1156,19 +1171,13 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        if (on) {
-            labels.add("Show it now");
-            actions.add(new Runnable() {
-                @Override public void run() {
-                    try {
-                        // Android's own way to start the chosen screen saver.
-                        startActivity(new Intent().setClassName("com.android.systemui", "com.android.systemui.Somnambulator"));
-                    } catch (RuntimeException e) {
-                        toast("This TV can't start it on demand. Leave the TV alone for a few minutes instead.");
-                    }
-                }
-            });
-        }
+        labels.add("Show it now");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                preview = new SaverView(MainActivity.this, choices);
+                root.addView(preview, new FrameLayout.LayoutParams(-1, -1));
+            }
+        });
         labels.add("Temperature" + (choices.weatherZip().isEmpty() ? "" : ": " + choices.weatherZip()));
         actions.add(new Runnable() {
             @Override public void run() { askZip(); }

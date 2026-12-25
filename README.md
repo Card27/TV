@@ -28,7 +28,7 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/Sources.java`: asks the TV which inputs and apps it has
 - `src/home/tv/Scores.java`, `GameCard.java`: live scores from the feed behind ESPN's scoreboard, which is unofficial
 - `src/home/tv/ScoreFeed.java`: keeps the scores fresh for the home screen and the screen saver
-- `src/home/tv/ScreenSaver.java`, `Weather.java`: the screen saver, turned on in Settings, and its temperature from Open-Meteo
+- `src/home/tv/ScreenSaver.java`, `SaverView.java`, `Weather.java`: the screen saver, turned on in Settings, and its temperature from Open-Meteo
 - `src/home/tv/Profiles.java`: the people who use the TV
 - `src/home/tv/Choices.java`: saves what was picked in Settings and Customize, on the TV only
 - `src/home/tv/Tile.java`, `Wallpaper.java`: draw the tiles and the background

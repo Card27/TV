@@ -1,5 +1,6 @@
 """Answers like Home Assistant for the virtual TV, and writes down what it was asked to do."""
 import json
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 STATES = [{"entity_id": i, "state": "on", "attributes": {"friendly_name": n}} for i, n in [
@@ -24,4 +25,4 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-HTTPServer(("0.0.0.0", 8123), Handler).serve_forever()
+HTTPServer(("0.0.0.0", int(sys.argv[1])), Handler).serve_forever()

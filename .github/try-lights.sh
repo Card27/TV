@@ -12,7 +12,8 @@ play() { adb shell am start -n test.player/.Player --ei state "$1" >/dev/null; }
 asked() { sleep "$1"; echo "--- $2"; tail -n +$((SEEN + 1)) shots/asked.txt; SEEN=$(wc -l < shots/asked.txt); }
 SEEN=0
 
-python3 .github/fake-home-assistant.py > shots/asked.txt 2>&1 &
+# On the ordinary web port, so that TV Home has to find it there when no port is typed.
+sudo python3 .github/fake-home-assistant.py 80 > shots/asked.txt 2>&1 &
 (cd .github/player && mkdir -p /tmp/p && J=/usr/lib/android-sdk/platforms/android-23/android.jar
   javac -nowarn --release 8 -cp $J -d /tmp/p src/test/player/Player.java
   dalvik-exchange --dex --min-sdk-version=26 --output=/tmp/classes.dex /tmp/p
@@ -33,7 +34,7 @@ send junk
 send '{"address":"10.0.2.2","token":"bad"}'
 send '{"address":"10.0.2.2:9","token":"good-token"}'
 send '{"address":"nowhere.local","token":"good-token"}'
-send '{"address":"https://10.0.2.2:8123","token":"good-token"}'
+send '{"address":"https://10.0.2.2:80","token":"good-token"}'
 send '{"address":"10.0.2.2","token":"good\ntoken"}'
 send '{"address":"HTTP://10.0.2.2/lovelace/0","token":"good-token"}'
 asked 0 "connecting"; shot l03-connected

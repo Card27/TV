@@ -134,12 +134,20 @@ final class Lights {
         boolean secure = address.toLowerCase().startsWith("https://");
         if (address.contains("://")) address = address.substring(address.indexOf("://") + 3).trim();
         if (address.indexOf('/') >= 0) address = address.substring(0, address.indexOf('/'));
-        if (!secure && address.indexOf(':') < 0) address += ":8123";
         address = (secure ? "https://" : "http://") + address;
+        // Without a port, Home Assistant is usually on 8123, but some setups put it on the ordinary web port.
+        boolean guess = !secure && address.indexOf(':', 7) < 0;
+        String first = guess ? address + ":8123" : address;
         try {
-            request(address, token, "/api/", null);
+            request(first, token, "/api/", null);
+            address = first;
         } catch (IOException e) {
-            return problem(e) + " (Tried " + address + ")";
+            if (!guess || e instanceof Refused || e instanceof Odd) return problem(e) + " (Tried " + first + ")";
+            try {
+                request(address, token, "/api/", null);
+            } catch (IOException second) {
+                return problem(second) + " (Tried " + first + " and " + address + ")";
+            }
         }
         prefs(context).edit().putString("address", address).putString("token", token).apply();
         return null;

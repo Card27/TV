@@ -32,7 +32,10 @@ curl -s "$page" | grep '<title>'
 send junk
 send '{"address":"10.0.2.2","token":"bad"}'
 send '{"address":"10.0.2.2:9","token":"good-token"}'
-send '{"address":"10.0.2.2","token":"good-token"}'
+send '{"address":"nowhere.local","token":"good-token"}'
+send '{"address":"https://10.0.2.2:8123","token":"good-token"}'
+send '{"address":"10.0.2.2","token":"good\ntoken"}'
+send '{"address":"HTTP://10.0.2.2/lovelace/0","token":"good-token"}'
 asked 0 "connecting"; shot l03-connected
 key 23; sleep 2; shot l04-choices; key 20 23 # Movie
 sleep 1; key 20 23; sleep 2; key 20 20 23 # Paused

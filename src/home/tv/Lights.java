@@ -13,8 +13,11 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.ConnectException;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +27,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import javax.net.ssl.SSLException;
 
 /**
  * The room lights, through Home Assistant on the home network. Its address and access token are sent from a phone
@@ -125,13 +130,16 @@ final class Lights {
         address = address.trim();
         token = token.trim();
         if (address.isEmpty() || token.isEmpty()) return "Enter both the address and the token.";
-        if (!address.contains("://")) address = "http://" + address;
-        while (address.endsWith("/")) address = address.substring(0, address.length() - 1);
-        if (address.startsWith("http://") && address.indexOf(':', 7) < 0) address += ":8123";
+        // Forgives a whole address copied from a browser, such as http://192.168.1.50:8123/lovelace/0.
+        boolean secure = address.toLowerCase().startsWith("https://");
+        if (address.contains("://")) address = address.substring(address.indexOf("://") + 3).trim();
+        if (address.indexOf('/') >= 0) address = address.substring(0, address.indexOf('/'));
+        if (!secure && address.indexOf(':') < 0) address += ":8123";
+        address = (secure ? "https://" : "http://") + address;
         try {
             request(address, token, "/api/", null);
         } catch (IOException e) {
-            return problem(e);
+            return problem(e) + " (Tried " + address + ")";
         }
         prefs(context).edit().putString("address", address).putString("token", token).apply();
         return null;
@@ -228,10 +236,18 @@ final class Lights {
         }
     }
 
+    private static final class Odd extends IOException {
+    }
+
     private static String problem(IOException e) {
         int code = e instanceof Refused ? ((Refused) e).code : 0;
         if (code == 401 || code == 403) return "Home Assistant did not accept the token.";
         if (code != 0) return "Home Assistant answered with error " + code + ".";
+        if (e instanceof Odd) return "The token has characters in it that don't belong. Copy it again.";
+        if (e instanceof UnknownHostException) return "The TV can't find anything by that name. Use the number address.";
+        if (e instanceof ConnectException) return "Something is at that address, but Home Assistant isn't answering there, or the TV can't get to it.";
+        if (e instanceof SocketTimeoutException) return "Nothing answered at that address.";
+        if (e instanceof SSLException) return "The secure connection failed. Try the address with http instead of https.";
         return "Home Assistant can't be reached at that address.";
     }
 
@@ -257,7 +273,7 @@ final class Lights {
             for (int read = in.read(part); read >= 0; read = in.read(part)) all.write(part, 0, read);
             return all.toString("UTF-8");
         } catch (IllegalArgumentException e) { // A token or address with odd characters in it.
-            throw new IOException(e);
+            throw new Odd();
         } finally {
             connection.disconnect();
         }

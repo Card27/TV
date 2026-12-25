@@ -14,7 +14,7 @@ start
 opened "start"
 key 19 22 23; opened "CBS, no channel number"
 # Settings, Scores, Antenna channel numbers. The first box is CBS.
-start; key 20 20 20 20 23 20 20 23 20 20 20 20 20 23; sleep 1; adb shell input text 5.1; key 111; sleep 1; shot g0-entering
+start; key 20 20 20 20 23 20 20 23 20 20 20 20 20 23; sleep 1; adb shell input text 5.1; sleep 1; shot g0-entering
 adb shell uiautomator dump /sdcard/w.xml >/dev/null
 adb shell input tap $(adb shell cat /sdcard/w.xml | grep -oiE 'text="save"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
 sleep 1

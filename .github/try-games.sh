@@ -47,5 +47,5 @@ start; key 19 22 22 23; opened "Prime Video, not installed"; shot g7-not-install
 start; key 19 22 22 22 22 22; shot g8-final; key 23; shot g9-final-menu; key 23; sleep 1; shot g10-final-removed
 start; key 19 23 20 20 20 20 23; sleep 1; shot g11-first-removed
 echo "Removed: $(adb shell run-as home.tv cat shared_prefs/choices.xml | grep -A3 removed_games)"
-key 20 20 20 20 23 20 20 23; for i in $(seq 8); do key 20; done; shot g12-bring-back; key 23; sleep 1; shot g13-back
+key 20 20 20 20 20 23 20 20 23; for i in $(seq 8); do key 20; done; shot g12-bring-back; key 23; sleep 1; shot g13-back
 adb logcat -d -b crash

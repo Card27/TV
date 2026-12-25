@@ -123,6 +123,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout scoreRow;
     private final Map<String, GameCard> cards = new HashMap<String, GameCard>();
+    /** The ids of the games in the row, from left to right. */
+    private final List<String> shown = new ArrayList<String>();
     private boolean showing;
     private final ScoreFeed feed = new ScoreFeed(new Runnable() {
         @Override public void run() { showScores(); }
@@ -907,7 +909,11 @@ public class MainActivity extends Activity {
     private void showScores() {
         List<Scores.Game> current = ScoreFeed.current(choices);
         Map<String, GameCard> old = new HashMap<String, GameCard>(cards);
-        boolean lostFocus = false;
+        // If the highlighted game goes away, the one that takes its place is highlighted.
+        int highlighted = -1;
+        for (int i = 0; i < shown.size(); i++) if (cards.get(shown.get(i)).isFocused()) highlighted = i;
+        shown.clear();
+        for (Scores.Game game : current) shown.add(game.id);
         cards.clear();
         for (int i = 0; i < current.size(); i++) {
             final Scores.Game game = current.get(i);
@@ -935,12 +941,12 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        for (GameCard gone : old.values()) {
-            lostFocus |= gone.isFocused();
-            scoreRow.removeView(gone);
-        }
+        boolean lost = false;
+        for (GameCard gone : old.values()) lost |= gone.isFocused();
+        if (lost && !shown.isEmpty()) cards.get(shown.get(Math.min(highlighted, shown.size() - 1))).requestFocus();
+        else if (lost && firstTile() != null) firstTile().requestFocus();
+        for (GameCard gone : old.values()) scoreRow.removeView(gone);
         if (current.size() <= GAME_COLUMNS) scoreRow.setTranslationX(0);
-        if (lostFocus && firstTile() != null) firstTile().requestFocus();
     }
 
     /** Apps that stream what the local station is showing. */

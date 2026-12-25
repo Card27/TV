@@ -1,9 +1,11 @@
 # Turns the screen saver on, looks at it, and goes back to the TV's own. Results go in saver.txt.
 mkdir -p shots
 exec >> shots/saver.txt 2>&1
+# A command that never answers must not use up the whole run.
+adb() { timeout 40 env adb "$@" || echo "No answer or an error ($?): adb $*" >&2; }
 shot() { sleep 1.5; adb exec-out screencap -p > "shots/$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
-start() { adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample $1 >/dev/null; sleep 4; }
+start() { date +%T; adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample $1 >/dev/null; sleep 4; }
 # Settings is the last tile and Screen saver the last line in it.
 saver() { key 20 20 20 20 23 20 20 20 20 20 20 23; sleep 1; }
 settings() { echo "$1: $(for s in screensaver_components screensaver_enabled screensaver_activate_on_sleep; do adb shell settings get secure $s; done | tr '\n' ' ')"; }

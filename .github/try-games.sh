@@ -8,6 +8,9 @@ opened() { sleep 2; echo "--- $1"; adb logcat -d -s ActivityTaskManager:I | grep
 sed 's/Test player/Paramount+/; s/test\.player"/test.paramount"/; s/<application /<application android:hasCode="false" /' .github/player/AndroidManifest.xml > /tmp/AndroidManifest.xml
 (cd /tmp && aapt package -f -M AndroidManifest.xml -I /usr/lib/android-sdk/platforms/android-23/android.jar -F p.apk &&
   zipalign -f 4 p.apk pa.apk && apksigner sign --ks k --ks-pass pass:android --min-sdk-version 26 pa.apk)
+# A test build whose saved settings can be read.
+sed -i 's/<application /<application android:debuggable="true" /' AndroidManifest.xml
+KEYSTORE=/tmp/k ./build.sh >/dev/null 2>&1; git checkout -q AndroidManifest.xml
 adb install out/tv.apk
 start
 # The sample games: Bears at Lions on FOX or Ticket, Jets at Bills on CBS here, Rams at 49ers on Prime Video.
@@ -15,11 +18,13 @@ opened "start"
 key 19 22 23; opened "CBS, no channel number"
 # Settings, Scores, Antenna channel numbers. The first box is CBS.
 start; key 20 20 20 20 23 20 20 23 20 20 20 20 20 23; sleep 1; adb shell input text 5.1; sleep 1; shot g0-entering
-adb shell uiautomator dump /sdcard/w.xml >/dev/null
-save=$(adb shell cat /sdcard/w.xml | grep -oiE 'text="save"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+,[0-9]+' | tr ',\n' '  ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
-# The first tap only highlights the button.
-adb shell input tap $save; sleep 1; adb shell input tap $save
-sleep 1
+key 4; sleep 1; shot g0b-keyboard-closed
+key 20 20 20 20 22 22; shot g0c-on-save
+key 23; sleep 1; shot g0d-saved
+echo "Saved: $(adb shell run-as home.tv cat shared_prefs/choices.xml | grep channel)"
+adb shell am force-stop home.tv
+# In case that didn't save, so the rest can still be tried.
+echo '<map><string name="channel_CBS">5.1</string></map>' | adb shell "run-as home.tv sh -c 'mkdir -p shared_prefs; cat > shared_prefs/choices.xml'"
 start; shot g1-numbers; opened "start again"
 key 19 22 23; shot g2-asks-permission; opened "CBS, asking"
 key 4; opened "said no"; shot g3-said-no

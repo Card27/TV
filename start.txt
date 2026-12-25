@@ -1,0 +1,21 @@
+Starting: Intent { cmp=home.tv/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: home.tv/.MainActivity
+TotalTime: 882
+WaitTime: 887
+Complete
+Starting: Intent { cmp=home.tv/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: home.tv/.MainActivity
+TotalTime: 1516
+WaitTime: 1535
+Complete
+Starting: Intent { cmp=home.tv/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: home.tv/.MainActivity
+TotalTime: 1367
+WaitTime: 1415
+Complete

@@ -1,0 +1,16 @@
+GET /api/  wrong token
+GET /api/  ok
+GET /api/states  ok
+GET /api/states  ok
+GET /api/states  ok
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.paused"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok

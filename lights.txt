@@ -1,0 +1,89 @@
+ 'classes.dex'...
+Performing Streamed Install
+Success
+Serving...
+All files should be loaded. Notifying the device.
+Performing Incremental Install
+Success
+Install command complete in 206 ms
+8765
+<title>Connect the TV to Home Assistant</title>
+The TV can't use that. 400
+Home Assistant did not accept the token. (Tried http://10.0.2.2:8123 and http://10.0.2.2) 400
+Something is at that address, but Home Assistant isn't answering there, or the TV can't get to it. (Tried http://10.0.2.2:9) 400
+The TV can't find anything by that name. Use the number address. (Tried http://nowhere.local:8123 and http://nowhere.local) 400
+The secure connection failed. Try the address with http instead of https. (Tried https://10.0.2.2:80) 400
+The token has characters in it that don't belong. Copy it again. (Tried http://10.0.2.2:8123) 400
+Saved 200
+--- connecting
+GET /api/  wrong token
+GET /api/  ok
+--- after setting up
+GET /api/states  ok
+GET /api/states  ok
+GET /api/states  ok
+--- 3 seconds in: should be nothing
+--- 8 seconds in: should be movie
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- paused: should be paused
+POST /api/services/scene/turn_on {"entity_id":"scene.paused"} ok
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- playing again: should be movie
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- stopped: should be normal
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- a 2 second preview: should be nothing
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- playing: should be movie
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+--- closed: should be normal
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+--- playing with movie lighting off: should be nothing
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- stopped with it off: should be nothing
+--- playing with it on again: should be movie
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+--- closed: should be normal
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+Deleted 1 rows
+Taken away, without the permission: null / 0 running / playback 1
+Taken away, with the permission: other.app/other.app.Service:home.tv/home.tv.ButtonWatcher / 1 running / playback 1
+Force-stopped: other.app/.Service / 0 running / playback 1
+Opened again: other.app/.Service:home.tv/home.tv.ButtonWatcher / 1 running / playback 1
+--- playing after a force-stop: should be movie
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+--- stopped: should be normal
+POST /api/services/scene/turn_on {"entity_id":"scene.normal"} ok
+Turned off in TV Home: other.app/.Service / 0 running / playback 1
+Still off: other.app/.Service / 0 running / playback 1
+Turned on in TV Home: other.app/.Service:home.tv/home.tv.ButtonWatcher / 1 running / playback 1
+Deleted 1 rows
+Performing Streamed Install
+Success
+After an update:
+  * ServiceRecord{13c129 u0 home.tv/.PlaybackWatcher}
+  * ServiceRecord{cea3687 u0 home.tv/.ButtonWatcher}
+After a restart:
+  * ServiceRecord{750fcbb u0 home.tv/.PlaybackWatcher}
+  * ServiceRecord{5d4aab5 u0 home.tv/.ButtonWatcher}
+--- playing after the restart: should be movie
+POST /api/services/scene/turn_on {"entity_id":"scene.movie"} ok
+     Bound services:{Service[label=TV Home remote buttons, feedbackType[FEEDBACK_GENERIC], capabilities=8, eventTypes=, notificationTimeout=0, requestA11yBtn=false]}
+     Enabled services:{{home.tv/home.tv.ButtonWatcher}}
+     Binding services:{}
+     Crashed services:{}
+     Client list info:{
+--
+[com.google.android.katniss][test.player][com.google.android.inputmethod.latin][com.google.android.tvlauncher][home.tv][com.google.android.katniss][com.google.android.tvrecommendations]}]
+
+Window attributes:[{1=AccessibilityWindowAttributes{mAccessibilityWindowTitle=nullmLocales=[en_US]}, 2=AccessibilityWindowAttributes{mAccessibilityWindowTitle=nullmLocales=[en_US]}, 3=AccessibilityWindowAttributes{mAccessibilityWindowTitle=Android TV HomemLocales=[en_US]}, 4=AccessibilityWindowAttributes{mAccessibilityWindowTitle=playermLocales=[en_US]}, 7=AccessibilityWindowAttributes{mAccessibilityWindowTitle=Test playermLocales=[en_US]}}]
+A11yInputFilter Info : 
+Enabled features of Display [0] = [KeyboardInterceptor]
+Global client list info:{
+    Client list callbacks: 5
+--- crashes

@@ -1,0 +1,22 @@
+Home screens before: com.google.android.tvlauncher/.MainActivity
+com.android.tv.settings/.system.FallbackHome
+Performing Streamed Install
+Success
+HOME is: com.google.android.tvlauncher/.MainActivity
+Home button, before the switch:       topResumedActivity=ActivityRecord{c79d7fa u0 com.google.android.tvlauncher/.MainActivity t5}
+Package com.google.android.tvlauncher new state: disabled-user
+HOME is: home.tv/.MainActivity
+Home button, after the switch:       topResumedActivity=ActivityRecord{2a45bd5 u0 home.tv/.MainActivity t6}
+Back twice:       topResumedActivity=ActivityRecord{2a45bd5 u0 home.tv/.MainActivity t6}
+Starting: Intent { act=android.settings.SETTINGS }
+Settings opened:     topResumedActivity=ActivityRecord{121aa0d u0 com.android.tv.settings/.MainSettings t7}
+Home button from Settings:       topResumedActivity=ActivityRecord{2a45bd5 u0 home.tv/.MainActivity t6}
+Starting: Intent { act=android.settings.SETTINGS }
+Warning: Activity not started, its current task has been brought to the front
+Woke up, was in Settings:       topResumedActivity=ActivityRecord{2a45bd5 u0 home.tv/.MainActivity t6}
+Back twice in the picker:       topResumedActivity=ActivityRecord{2a45bd5 u0 home.tv/.MainActivity t6}
+HOME is: home.tv/.MainActivity
+After a restart:       topResumedActivity=ActivityRecord{bbf4744 u0 home.tv/.MainActivity t4}
+Package com.google.android.tvlauncher new state: enabled
+HOME is: com.google.android.tvlauncher/.MainActivity
+Home button, after the undo:       topResumedActivity=ActivityRecord{a80cd4d u0 com.google.android.tvlauncher/.MainActivity t5}

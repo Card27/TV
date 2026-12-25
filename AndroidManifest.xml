@@ -3,6 +3,7 @@
     <!-- build.sh fills in the version number. -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <!-- INTERNET is used by Updater.java, for new versions from this repo's GitHub releases, Scores.java, for live scores from ESPN,
+         Weather.java, for the temperature from Open-Meteo,
          PhotoServer.java, which lets a phone on the same Wi-Fi send a wallpaper photo, and Lights.java, for Home Assistant
          on the home network. Home Assistant has no https there, which is why usesCleartextTraffic is on. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -11,7 +12,8 @@
     <!-- Used by Antenna.java to open a game's channel. Android asks the person the first time. -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- Only granted by hand with adb. Lets ButtonWatcher.java turn itself back on after the TV has turned it off. -->
+    <!-- Only granted by hand with adb. Lets ButtonWatcher.java turn itself back on after the TV has turned it off,
+         and ScreenSaver.java become the TV's screen saver when that is picked in Settings. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -48,6 +50,14 @@
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/buttons" />
+        </service>
+        <!-- Off until it is picked in Settings, Screen saver. -->
+        <service android:name="home.tv.ScreenSaver" android:label="@string/app_name" android:exported="true"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </service>
         <receiver android:name="home.tv.UpdateReceiver" android:exported="false" />
         <receiver android:name="home.tv.StartReceiver" android:exported="false">

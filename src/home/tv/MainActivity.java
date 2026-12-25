@@ -46,6 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -122,12 +123,10 @@ public class MainActivity extends Activity {
 
     private FrameLayout scoreRow;
     private final Map<String, GameCard> cards = new HashMap<String, GameCard>();
-    private final Map<String, List<Scores.Game>> gamesByLeague = new HashMap<String, List<Scores.Game>>();
-    private String scoreProblem = "";
     private boolean showing;
-    private final Runnable scoreTimer = new Runnable() {
-        @Override public void run() { loadScores(); }
-    };
+    private final ScoreFeed feed = new ScoreFeed(new Runnable() {
+        @Override public void run() { showScores(); }
+    });
 
     // ---- Starting and stopping ----
 
@@ -137,7 +136,7 @@ public class MainActivity extends Activity {
         u = getResources().getDisplayMetrics().widthPixels / 1920f;
         profiles = new Profiles(this);
         choices = new Choices(this, profiles.current().id);
-        sample = getIntent().getBooleanExtra("sample", false);
+        sample = ScoreFeed.sample = getIntent().getBooleanExtra("sample", false);
         if (saved == null || profiles.awayLong()) askWho = true;
         buildPage();
         if (askWho && profiles.all.size() > 1) showPicker(false);
@@ -157,7 +156,7 @@ public class MainActivity extends Activity {
         super.onResume();
         showing = true;
         load();
-        loadScores();
+        feed.start(choices);
         TvInputManager manager = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         if (manager != null) manager.registerCallback(inputChanges, handler);
         Updater.onChange = new Runnable() {
@@ -166,13 +165,14 @@ public class MainActivity extends Activity {
         Updater.check(this, false);
         ButtonWatcher.restore(this);
         PlaybackWatcher.restore(this);
+        ScreenSaver.restore(this);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         showing = false;
-        handler.removeCallbacks(scoreTimer);
+        feed.stop();
         TvInputManager manager = (TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
         if (manager != null) manager.unregisterCallback(inputChanges);
         handler.removeCallbacks(reload);
@@ -225,23 +225,14 @@ public class MainActivity extends Activity {
         wallpaper = new Wallpaper(this);
         page.addView(wallpaper, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout time = new LinearLayout(this);
-        time.setOrientation(LinearLayout.VERTICAL);
         TextClock hours = new TextClock(this);
         hours.setFormat12Hour("h:mm");
         hours.setFormat24Hour("H:mm");
         style(hours, 150, "sans-serif-light");
         hours.setIncludeFontPadding(false);
-        time.addView(hours);
-        TextClock date = new TextClock(this);
-        date.setFormat12Hour("EEEE, MMMM d");
-        date.setFormat24Hour("EEEE, MMMM d");
-        style(date, 34, "sans-serif");
         // Keeps the clock readable over a bright photo.
         hours.setShadowLayer(px(14), 0, px(2), 0xB0000000);
-        date.setShadowLayer(px(10), 0, px(2), 0xD0000000);
-        time.addView(date);
-        clock = time;
+        clock = hours;
         page.addView(clock, at(LEFT, 50, -2, -2));
 
         customizeTitle = new TextView(this);
@@ -486,9 +477,7 @@ public class MainActivity extends Activity {
                 ? "Pick a tile and press OK to change it."
                 : "Arrows move " + choices.name(grabbed) + ". OK drops it. Back cancels.");
         wallpaper.show(choices.wallpaper(), photo(), customizing);
-        // The monster's head fills the top, so the clock goes in the empty sky below its snout.
-        boolean monster = photo() == null && choices.wallpaper() == Wallpaper.PICTURE;
-        ((FrameLayout.LayoutParams) clock.getLayoutParams()).topMargin = px(monster ? 190 : 50);
+        ((FrameLayout.LayoutParams) clock.getLayoutParams()).topMargin = px(choices.clockTop());
         clock.requestLayout();
         wallpaper.animate().cancel();
         wallpaper.setTranslationY(isPicture() ? -page.getTranslationY() : 0);
@@ -500,9 +489,7 @@ public class MainActivity extends Activity {
 
     /** The person's own photo that is the wallpaper, or null. */
     private File photo() {
-        String name = choices.photo();
-        File file = new File(photoFolder(), name);
-        return !name.isEmpty() && file.isFile() ? file : null;
+        return choices.photoFile();
     }
 
     private void tileMenu(final Item item) {
@@ -916,56 +903,9 @@ public class MainActivity extends Activity {
 
     // ---- Scores ----
 
-    /** Fetches now, then again in a minute if a game is on or about to start, or in five if not. Stops when the screen is left. */
-    private void loadScores() {
-        handler.removeCallbacks(scoreTimer);
-        if (!choices.showScores()) {
-            gamesByLeague.clear();
-            showScores();
-            return;
-        }
-        if (sample) {
-            gamesByLeague.put("", Scores.samples());
-            showScores();
-            return;
-        }
-        new Thread(new Runnable() {
-            @Override public void run() {
-                final Map<String, List<Scores.Game>> found = new HashMap<String, List<Scores.Game>>();
-                String problem = "";
-                for (String league : new String[] {Scores.NFL, Scores.MLB}) {
-                    try {
-                        found.put(league, Scores.fetch(league));
-                    } catch (Exception e) {
-                        problem = "Couldn't get " + league + " scores: " + e.getMessage();
-                    }
-                }
-                final String said = problem;
-                handler.post(new Runnable() {
-                    @Override public void run() {
-                        if (!showing) return;
-                        // A league that failed keeps its last scores.
-                        gamesByLeague.putAll(found);
-                        scoreProblem = said;
-                        boolean live = showScores();
-                        handler.removeCallbacks(scoreTimer);
-                        handler.postDelayed(scoreTimer, live ? 60 * 1000 : 5 * 60 * 1000);
-                    }
-                });
-            }
-        }, "scores").start();
-    }
-
-    /** Draws the row. Returns whether any game is on or about to start. */
-    private boolean showScores() {
-        List<Scores.Game> all = new ArrayList<Scores.Game>();
-        for (List<Scores.Game> games : gamesByLeague.values()) all.addAll(games);
-        if (gamesByLeague.containsKey(Scores.NFL)) {
-            for (Scores.Game game : gamesByLeague.get(Scores.NFL)) game.local = Scores.Game.YES;
-            Scores.markLocal(gamesByLeague.get(Scores.NFL), choices.localTeam());
-        }
-        long now = System.currentTimeMillis();
-        List<Scores.Game> current = Scores.current(all, choices.favoriteTeams(), choices.onlyFavorites(), now);
+    /** Draws the row. */
+    private void showScores() {
+        List<Scores.Game> current = ScoreFeed.current(choices);
         Map<String, GameCard> old = new HashMap<String, GameCard>(cards);
         boolean lostFocus = false;
         cards.clear();
@@ -981,7 +921,7 @@ public class MainActivity extends Activity {
                 card.setLayoutParams(params);
             }
             cards.put(game.id, card);
-            card.set(game, channelText(game));
+            card.set(game, choices.channelText(game));
             card.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { watch(game); }
             });
@@ -1001,29 +941,19 @@ public class MainActivity extends Activity {
         }
         if (current.size() <= GAME_COLUMNS) scoreRow.setTranslationX(0);
         if (lostFocus && firstTile() != null) firstTile().requestFocus();
-        for (Scores.Game game : current) if (game.isOn() || game.start - now < 5 * 60 * 1000) return true;
-        return false;
-    }
-
-    /** Such as "FOX 4.1", "FOX 4.1 or Ticket", "Sunday Ticket" or "Prime Video". */
-    private String channelText(Scores.Game game) {
-        if (game.antenna == null) return game.networks.isEmpty() ? "" : game.networks.get(0);
-        if (game.local == Scores.Game.NO) return "Sunday Ticket";
-        String station = (game.antenna + " " + choices.channel(game.antenna)).trim();
-        return game.local == Scores.Game.MAYBE ? station + " or Ticket" : station;
     }
 
     /** Apps that stream what the local station is showing. */
     private static final String[][] STATION_APPS = {
         {"CBS", "paramount+"}, {"NBC", "peacock"}, {"FOX", "fox one"}, {"FOX", "fox sports"}, {"ABC", "espn"}};
 
-    /** Opens the game. With more than one way to watch it on this TV, asks which. */
+    /** Lists the ways to watch the game on this TV, then taking it off the screen. */
     private void watch(final Scores.Game game) {
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
         boolean onStation = game.antenna != null && game.local != Scores.Game.NO;
         String ifLocal = game.local == Scores.Game.MAYBE ? " (if it's shown here)" : "";
-        if (onStation) {
+        if (onStation && !game.isOver()) {
             for (final Item item : foundInputs) {
                 if (!item.key.contains("Tuner") && !item.label.contains("Antenna")) continue;
                 final String number = choices.channel(game.antenna);
@@ -1034,7 +964,7 @@ public class MainActivity extends Activity {
                 break;
             }
         }
-        for (final Item app : foundApps) {
+        for (final Item app : game.isOver() ? new ArrayList<Item>() : foundApps) {
             // A game must not be a way around tiles that were hidden for a kid.
             if (profiles.locked() && choices.hidden().contains(app.key)) continue;
             String name = app.label.toLowerCase();
@@ -1054,14 +984,20 @@ public class MainActivity extends Activity {
             });
         }
         String title = game.away.shortName + " at " + game.home.shortName;
-        if (labels.size() > 1) {
-            menu(title, labels, actions);
-        } else if (labels.size() == 1) {
-            actions.get(0).run();
-        } else {
-            toast(game.networks.isEmpty() ? "No channel listed for " + title + "."
-                    : title + " is on " + game.networks.get(0) + ", which isn't on this TV.");
+        if (labels.isEmpty() && !game.isOver()) {
+            title += game.networks.isEmpty() ? ": no channel listed" : " is on " + game.networks.get(0) + ", which isn't on this TV";
         }
+        labels.add("Remove for today");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                Set<String> removed = choices.removedGames();
+                removed.add(game.id);
+                choices.setRemovedGames(removed);
+                showScores();
+                toast("Removed. To bring it back: Settings, Scores.");
+            }
+        });
+        menu(title, labels, actions);
     }
 
     /** What to do once Android has asked about the channel list. */
@@ -1106,7 +1042,7 @@ public class MainActivity extends Activity {
         actions.add(new Runnable() {
             @Override public void run() {
                 choices.setShowScores(!on);
-                loadScores();
+                feed.start(choices);
             }
         });
         labels.add("Favorite NFL teams");
@@ -1139,7 +1075,17 @@ public class MainActivity extends Activity {
         actions.add(new Runnable() {
             @Override public void run() { channelNumbers(); }
         });
-        menu(scoreProblem.isEmpty() ? "Scores" : scoreProblem, labels, actions);
+        final int removed = choices.removedGames().size();
+        if (removed > 0) {
+            labels.add("Bring back removed games (" + removed + ")");
+            actions.add(new Runnable() {
+                @Override public void run() {
+                    choices.setRemovedGames(new HashSet<String>());
+                    showScores();
+                }
+            });
+        }
+        menu(ScoreFeed.problem.isEmpty() ? "Scores" : ScoreFeed.problem, labels, actions);
     }
 
     private void pickTeams(String title, final String[] teams) {
@@ -1181,6 +1127,95 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    // ---- Screen saver ----
+
+    private void saverSettings() {
+        List<String> labels = new ArrayList<String>();
+        List<Runnable> actions = new ArrayList<Runnable>();
+        final boolean on = ScreenSaver.isOn(this);
+        labels.add(on ? "Go back to the TV's own screen saver" : "Use TV Home as the screen saver");
+        actions.add(new Runnable() {
+            @Override public void run() {
+                if (on) {
+                    ScreenSaver.turnOff(MainActivity.this);
+                    toast("The TV's own screen saver is back.");
+                } else if (!ButtonWatcher.mayRestore(MainActivity.this)) {
+                    new AlertDialog.Builder(MainActivity.this).setTitle("TV Home isn't allowed to do that yet")
+                            .setMessage("Run this once on a computer with adb:\n\nadb shell pm grant home.tv android.permission.WRITE_SECURE_SETTINGS")
+                            .setPositiveButton("OK", null).show();
+                } else {
+                    toast(ScreenSaver.turnOn(MainActivity.this) ? "TV Home is now the screen saver." : "The TV did not accept it.");
+                }
+            }
+        });
+        if (on) {
+            labels.add("Show it now");
+            actions.add(new Runnable() {
+                @Override public void run() {
+                    try {
+                        // Android's own way to start the chosen screen saver.
+                        startActivity(new Intent().setClassName("com.android.systemui", "com.android.systemui.Somnambulator"));
+                    } catch (RuntimeException e) {
+                        toast("This TV can't start it on demand. Leave the TV alone for a few minutes instead.");
+                    }
+                }
+            });
+        }
+        labels.add("Temperature" + (choices.weatherZip().isEmpty() ? "" : ": " + choices.weatherZip()));
+        actions.add(new Runnable() {
+            @Override public void run() { askZip(); }
+        });
+        long idle = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 0) / 60000;
+        menu(on && idle > 0 && idle < 1440 ? "Screen saver, after " + idle + (idle == 1 ? " minute" : " minutes") : "Screen saver", labels, actions);
+    }
+
+    private void askZip() {
+        final EditText box = new EditText(this);
+        box.setHint("ZIP code");
+        box.setInputType(InputType.TYPE_CLASS_NUMBER);
+        box.setSingleLine();
+        box.setText(choices.weatherZip());
+        LinearLayout form = new LinearLayout(this);
+        form.setPadding(px(48), px(16), px(48), 0);
+        form.addView(box, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this).setTitle("Temperature for which ZIP code?")
+                .setMessage("Weather data by Open-Meteo.com. Leave it empty for no temperature.").setView(form)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) { findPlace(box.getText().toString().trim()); }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void findPlace(final String zip) {
+        if (zip.isEmpty()) {
+            choices.setWeather("", "");
+            return;
+        }
+        if (zip.length() != 5) {
+            toast("A ZIP code has five digits.");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String[] found = null;
+                String problem = "There is no ZIP code " + zip + ".";
+                try {
+                    found = Weather.find(zip);
+                } catch (Exception e) {
+                    problem = "Couldn't look up the ZIP code: " + e.getMessage();
+                }
+                final String[] place = found;
+                final String said = place == null ? problem : "The screen saver will show the temperature in " + place[1] + ".";
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        if (place != null) choices.setWeather(zip, place[0]);
+                        toast(said);
+                    }
+                });
+            }
+        }, "zip").start();
     }
 
     // ---- Lights ----
@@ -1412,6 +1447,10 @@ public class MainActivity extends Activity {
         actions.add(guarded(new Runnable() {
             @Override public void run() { lightSettings(); }
         }));
+        labels.add("Screen saver");
+        actions.add(guarded(new Runnable() {
+            @Override public void run() { saverSettings(); }
+        }));
         menu("Settings", labels, actions);
     }
 
@@ -1536,7 +1575,7 @@ public class MainActivity extends Activity {
         showMode();
         arrange();
         showScores();
-        loadScores();
+        feed.start(choices);
         if (firstTile() != null) firstTile().requestFocus();
     }
 

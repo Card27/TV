@@ -1,8 +1,8 @@
 # TV Home
 
 A custom home screen for a TCL QM7L Google TV. It shows the TV's inputs and
-apps over a wallpaper, with NFL and MLB games above the inputs: live scores, and games that start within three hours. OK on a game
-opens the app or antenna channel it is on, and asks which if there is more than one. Settings, the last tile, has
+apps over a wallpaper, with NFL and MLB games above the inputs: live scores, games that start within three hours, and today's final scores. OK on a game
+lists the apps and antenna channel it is on, and can remove it for the day. The screen saver shows the wallpaper, clock, temperature and games. Settings, the last tile, has
 Customize, which changes the order, names, icons and wallpaper. Any tile can go in the main row or the rows below. Your
 own wallpaper photos are sent from a phone over the home Wi-Fi and stay on the TV. Profiles give each person their own layout, hidden tiles, wallpaper and teams, with an optional PIN.
 Hiding an app only takes its tile away; voice search can still open it. For now it opens like any
@@ -27,6 +27,8 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/MainActivity.java`: the main screen
 - `src/home/tv/Sources.java`: asks the TV which inputs and apps it has
 - `src/home/tv/Scores.java`, `GameCard.java`: live scores from the feed behind ESPN's scoreboard, which is unofficial
+- `src/home/tv/ScoreFeed.java`: keeps the scores fresh for the home screen and the screen saver
+- `src/home/tv/ScreenSaver.java`, `Weather.java`: the screen saver, turned on in Settings, and its temperature from Open-Meteo
 - `src/home/tv/Profiles.java`: the people who use the TV
 - `src/home/tv/Choices.java`: saves what was picked in Settings and Customize, on the TV only
 - `src/home/tv/Tile.java`, `Wallpaper.java`: draw the tiles and the background
@@ -37,4 +39,4 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/Antenna.java`: finds a channel in the TV's channel list
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates
 - `build.sh`: turns the source into an APK
-- `.github/try-app.sh`, `try-home.sh`, `try-lights.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch
+- `.github/try-app.sh`, `try-home.sh`, `try-lights.sh`, `try-games.sh`, `try-saver.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch

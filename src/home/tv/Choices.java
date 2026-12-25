@@ -50,7 +50,8 @@ final class Choices {
     }
 
     private static boolean isForEveryone(String key) {
-        return key.startsWith("name_") || key.startsWith("icon_") || key.startsWith("channel_") || key.equals("local_team");
+        return key.startsWith("name_") || key.startsWith("icon_") || key.startsWith("channel_") || key.startsWith("weather_")
+                || key.equals("local_team");
     }
 
     /** Puts items in the saved order. New ones go last. Hidden ones are left out. */
@@ -159,6 +160,33 @@ final class Choices {
         prefs.edit().putString("photo", name).apply();
     }
 
+    /** The person's own photo that is the wallpaper, or null if a built-in one is. */
+    File photoFile() {
+        String name = photo();
+        File file = new File(photos, name);
+        return !name.isEmpty() && file.isFile() ? file : null;
+    }
+
+    /** How far down the clock goes. The monster's head fills the top, so there it goes in the empty sky below its snout. */
+    int clockTop() {
+        return photoFile() == null && wallpaper() == Wallpaper.PICTURE ? 190 : 50;
+    }
+
+    // ---- Weather ----
+
+    /** Where the temperature is for, as "latitude,longitude". Empty if not entered. */
+    String weatherPlace() {
+        return everyone.getString("weather_place", "");
+    }
+
+    String weatherZip() {
+        return everyone.getString("weather_zip", "");
+    }
+
+    void setWeather(String zip, String place) {
+        everyone.edit().putString("weather_zip", zip).putString("weather_place", place).apply();
+    }
+
     // ---- Scores ----
 
     boolean showScores() {
@@ -185,6 +213,24 @@ final class Choices {
         prefs.edit().putStringSet("favorite_teams", teams).apply();
     }
 
+    /** The games that were taken off the screen today. */
+    Set<String> removedGames() {
+        String today = Scores.day(System.currentTimeMillis()) + " ";
+        Set<String> ids = new HashSet<String>();
+        for (String saved : prefs.getStringSet("removed_games", new HashSet<String>())) {
+            if (saved.startsWith(today)) ids.add(saved.substring(today.length()));
+        }
+        return ids;
+    }
+
+    /** Replaces what was saved, so older days don't pile up. */
+    void setRemovedGames(Set<String> ids) {
+        long today = Scores.day(System.currentTimeMillis());
+        Set<String> saved = new HashSet<String>();
+        for (String id : ids) saved.add(today + " " + id);
+        prefs.edit().putStringSet("removed_games", saved).apply();
+    }
+
     /** The NFL team whose games the local stations always carry. Empty if not picked. */
     String localTeam() {
         return everyone.getString("local_team", "");
@@ -201,5 +247,14 @@ final class Choices {
 
     void setChannel(String network, String number) {
         everyone.edit().putString("channel_" + network, number).apply();
+    }
+
+    /** Such as "FOX 4.1", "FOX 4.1 or Ticket", "Sunday Ticket" or "Prime Video". Empty once the game is over. */
+    String channelText(Scores.Game game) {
+        if (game.isOver()) return "";
+        if (game.antenna == null) return game.networks.isEmpty() ? "" : game.networks.get(0);
+        if (game.local == Scores.Game.NO) return "Sunday Ticket";
+        String station = (game.antenna + " " + channel(game.antenna)).trim();
+        return game.local == Scores.Game.MAYBE ? station + " or Ticket" : station;
     }
 }

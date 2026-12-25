@@ -4,15 +4,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -21,7 +18,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
 
-/** NFL and MLB games that are on or start soon, from the feed behind ESPN's own scoreboard. It is unofficial and could change. */
+/** NFL and MLB games that are on, start soon or ended today, from the feed behind ESPN's own scoreboard. It is unofficial and could change. */
 final class Scores {
     static final String NFL = "NFL", MLB = "MLB";
     private static final String FEED = "https://site.api.espn.com/apis/site/v2/sports/";
@@ -42,6 +39,8 @@ final class Scores {
         long start;
         /** False while the league has only set the day. */
         boolean timeKnown = true;
+        /** Played to the end. False for a game that was called off. */
+        boolean completed;
         final Team away = new Team(), home = new Team();
         final List<String> networks = new ArrayList<String>();
         /** The antenna network this could be on, or null. */
@@ -53,6 +52,10 @@ final class Scores {
 
         boolean isOn() {
             return state.equals("in");
+        }
+
+        boolean isOver() {
+            return state.equals("post") && completed;
         }
 
         /** Stays true for a while after the listed time, because games start late. */
@@ -70,20 +73,7 @@ final class Scores {
     /** All of today's or this week's games in one league, live or not. */
     static List<Game> fetch(String league) throws IOException, JSONException {
         String path = league.equals(NFL) ? "football/nfl" : "baseball/mlb";
-        HttpURLConnection connection = (HttpURLConnection) new URL(FEED + path + "/scoreboard").openConnection();
-        connection.setConnectTimeout(10000);
-        connection.setReadTimeout(15000);
-        try {
-            if (connection.getResponseCode() != 200) throw new IOException("answered " + connection.getResponseCode());
-            InputStream in = connection.getInputStream();
-            ByteArrayOutputStream text = new ByteArrayOutputStream();
-            byte[] buffer = new byte[32 * 1024];
-            int n;
-            while ((n = in.read(buffer)) != -1) text.write(buffer, 0, n);
-            return parse(league, text.toString("UTF-8"));
-        } finally {
-            connection.disconnect();
-        }
+        return parse(league, Web.get(FEED + path + "/scoreboard"));
     }
 
     static List<Game> parse(String league, String json) throws JSONException {
@@ -102,6 +92,7 @@ final class Scores {
             JSONObject type = status == null ? null : status.optJSONObject("type");
             if (type != null) {
                 game.state = type.optString("state");
+                game.completed = type.optBoolean("completed");
                 game.clock = type.optString("shortDetail");
                 if (game.state.equals("pre")) {
                     game.timeKnown = game.start > 0 && !game.clock.equals("TBD") && competition.optBoolean("timeValid", true);
@@ -156,14 +147,27 @@ final class Scores {
         return !team.isEmpty() && (game.home.name.equals(team) || game.away.name.equals(team));
     }
 
-    /** Games that are on or start within three hours. Favorites first, then games that are on, then by start time. */
-    static List<Game> current(List<Game> all, final Set<String> favorites, boolean onlyFavorites, long now) {
+    /** Names a day. It lasts until 4 in the morning, so a late game's score doesn't vanish at midnight. */
+    static long day(long time) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(time);
+        calendar.add(Calendar.HOUR_OF_DAY, -4);
+        return calendar.get(Calendar.YEAR) * 1000L + calendar.get(Calendar.DAY_OF_YEAR);
+    }
+
+    /**
+     * Games that are on, start within three hours or were played today, without the removed ones. Games that are
+     * over go last. Otherwise favorites first, then games that are on, then by start time.
+     */
+    static List<Game> current(List<Game> all, final Set<String> favorites, boolean onlyFavorites, Set<String> removed, long now) {
         List<Game> current = new ArrayList<Game>();
         for (Game game : all) {
-            if ((game.isOn() || game.startsSoon(now)) && (!onlyFavorites || game.has(favorites))) current.add(game);
+            boolean today = game.isOn() || game.startsSoon(now) || (game.isOver() && day(game.start) == day(now));
+            if (today && !removed.contains(game.id) && (!onlyFavorites || game.has(favorites))) current.add(game);
         }
         Collections.sort(current, new Comparator<Game>() { // Keeps the feed's order otherwise.
             @Override public int compare(Game a, Game b) {
+                if (a.isOver() != b.isOver()) return a.isOver() ? 1 : -1;
                 if (a.has(favorites) != b.has(favorites)) return a.has(favorites) ? -1 : 1;
                 if (a.isOn() != b.isOn()) return a.isOn() ? -1 : 1;
                 return a.isOn() ? 0 : Long.compare(a.start, b.start);
@@ -187,7 +191,8 @@ final class Scores {
         String[][] rows = {
             {NFL, "Bears", "17", "Lions", "20", "4:12 - 3rd", "FOX"}, {NFL, "Jets", "7", "Bills", "24", "Halftime", "CBS"},
             {NFL, "Rams", "3", "49ers", "10", "11:05 - 2nd", "Prime Video"}, {MLB, "Cubs", "4", "Brewers", "2", "Top 7th", ""},
-            {MLB, "Mets", "", "Phillies", "", "7:10 PM", "TBS"}};
+            {MLB, "Mets", "", "Phillies", "", "7:10 PM", "TBS"},
+            {MLB, "Reds", "5", "Pirates", "3", "Final", ""}};
         List<Game> games = new ArrayList<Game>();
         for (String[] r : rows) {
             Game g = new Game();
@@ -197,7 +202,8 @@ final class Scores {
             g.away.score = r[2];
             g.home.name = g.home.shortName = r[3];
             g.home.score = r[4];
-            g.state = r[2].isEmpty() ? "pre" : "in";
+            g.completed = r[5].equals("Final");
+            g.state = r[2].isEmpty() ? "pre" : g.completed ? "post" : "in";
             g.start = System.currentTimeMillis();
             g.clock = r[5];
             if (!r[6].isEmpty()) g.networks.add(r[6]);

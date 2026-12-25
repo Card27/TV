@@ -48,7 +48,7 @@ final class GameCard extends FrameLayout {
         awayScore.setText(game.away.score);
         home.setText(game.home.shortName);
         homeScore.setText(game.home.score);
-        setContentDescription((game.isOn() ? game.away.name + " " + game.away.score + ", " + game.home.name + " " + game.home.score + ", "
+        setContentDescription((!game.away.score.isEmpty() ? game.away.name + " " + game.away.score + ", " + game.home.name + " " + game.home.score + ", "
                 : game.away.name + " at " + game.home.name + ", ") + game.clock + (channelText.isEmpty() ? "" : ", " + channelText));
     }
 

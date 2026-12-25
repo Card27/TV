@@ -7,7 +7,10 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
+import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +22,49 @@ import java.util.List;
 public class PlaybackWatcher extends NotificationListenerService {
     /** Whether Android is running it now. */
     static boolean on;
+
+    private static final Handler restarter = new Handler(Looper.getMainLooper());
+    private static boolean restoring;
+
+    /** Whether the TV still lets it see playback, even if it isn't running. */
+    static boolean allowed(Context context) {
+        String list = Settings.Secure.getString(context.getContentResolver(), "enabled_notification_listeners");
+        return list != null && list.contains("home.tv/");
+    }
+
+    /** After an update, some TVs don't start it again although it is still allowed. This asks Android to. */
+    static void restore(Context context) {
+        final Context app = context.getApplicationContext();
+        if (on || restoring || !allowed(app)) return;
+        restoring = true;
+        // Android may be about to start it anyway.
+        restarter.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (on || !allowed(app)) {
+                    restoring = false;
+                    return;
+                }
+                // Android ignores the second request unless the first one came before it.
+                ask("requestUnbind", app);
+                restarter.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        restoring = false;
+                        ask("requestRebind", app);
+                    }
+                }, 1000);
+            }
+        }, 4000);
+    }
+
+    /** By name, because the app is compiled against an older version. requestUnbind came with Android 14. */
+    private static void ask(String request, Context app) {
+        try {
+            NotificationListenerService.class.getMethod(request, ComponentName.class)
+                    .invoke(null, new ComponentName(app, PlaybackWatcher.class));
+        } catch (ReflectiveOperationException e) {
+            Log.w("TVHome", request + " did not work", e);
+        }
+    }
 
     private final Handler handler = new Handler();
     private Mood mood;

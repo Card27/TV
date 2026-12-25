@@ -1,5 +1,7 @@
 package home.tv;
 
+import android.content.Context;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.LinkedList;
@@ -34,8 +36,9 @@ final class CheckLog {
         if (onChange != null) onChange.run();
     }
 
-    static String text() {
-        return part("Playback", PlaybackWatcher.on, playback) + "\n\n" + part("Remote buttons", ButtonWatcher.on, buttons)
+    static String text(Context context) {
+        return part("Playback", PlaybackWatcher.on, playback)
+                + (!PlaybackWatcher.on && PlaybackWatcher.allowed(context) ? "\nThe TV has it on its list but hasn't started it." : "") + "\n\n" + part("Remote buttons", ButtonWatcher.on, buttons)
                 + (lights.isEmpty() ? "" : "\n\n" + part("Lights", true, lights));
     }
 

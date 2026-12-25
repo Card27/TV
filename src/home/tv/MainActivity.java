@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
         };
         Updater.check(this, false);
         ButtonWatcher.restore(this);
+        PlaybackWatcher.restore(this);
     }
 
     @Override
@@ -1720,10 +1721,10 @@ public class MainActivity extends Activity {
     /** Shows which apps say they are playing and which remote buttons can be seen, as it happens. */
     private void showCheck() {
         final AlertDialog box = new AlertDialog.Builder(this).setTitle("Playback and button check")
-                .setMessage(CheckLog.text()).setNegativeButton("Close", null).show();
+                .setMessage(CheckLog.text(MainActivity.this)).setNegativeButton("Close", null).show();
         checkBox = box;
         CheckLog.onChange = new Runnable() {
-            @Override public void run() { box.setMessage(CheckLog.text()); }
+            @Override public void run() { box.setMessage(CheckLog.text(MainActivity.this)); }
         };
         box.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override public void onDismiss(DialogInterface d) { CheckLog.onChange = null; }

@@ -32,7 +32,7 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/Tile.java`, `Wallpaper.java`: draw the tiles and the background
 - `src/home/tv/PhotoServer.java`, `QrCode.java`, `res/raw/photo.html`: the page for sending a photo from a phone
 - `src/home/tv/Lights.java`, `res/raw/lights.html`: run Home Assistant's scenes, scripts and lights
-- `src/home/tv/StartReceiver.java`: turns the button watcher back on after a restart or an update
+- `src/home/tv/StartReceiver.java`: starts the two watchers again after a restart or an update
 - `src/home/tv/PlaybackWatcher.java`, `Mood.java`, `ButtonWatcher.java`, `CheckLog.java`: notice playback in other apps and remote buttons, once allowed on the TV
 - `src/home/tv/Antenna.java`: finds a channel in the TV's channel list
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates

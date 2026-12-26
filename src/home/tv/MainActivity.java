@@ -1182,8 +1182,30 @@ public class MainActivity extends Activity {
         actions.add(new Runnable() {
             @Override public void run() { askZip(); }
         });
-        long idle = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 0) / 60000;
-        menu(on && idle > 0 && idle < 1440 ? "Screen saver, after " + idle + (idle == 1 ? " minute" : " minutes") : "Screen saver", labels, actions);
+        if (on) {
+            int minutes = ScreenSaver.minutes(this);
+            labels.add("Starts after" + (minutes > 0 ? ": " + minutes(minutes) : ""));
+            actions.add(new Runnable() {
+                @Override public void run() { pickMinutes(); }
+            });
+        }
+        menu("Screen saver", labels, actions);
+    }
+
+    private static String minutes(int count) {
+        return count + (count == 1 ? " minute" : " minutes");
+    }
+
+    private void pickMinutes() {
+        final int[] choice = {1, 2, 3, 5, 10, 15, 30};
+        String[] names = new String[choice.length];
+        for (int i = 0; i < choice.length; i++) names[i] = minutes(choice[i]);
+        pick("Start the screen saver after", names, new Picked() {
+            @Override public void picked(int index) {
+                toast(ScreenSaver.setMinutes(MainActivity.this, choice[index])
+                        ? "The screen saver starts after " + minutes(choice[index]) + "." : "The TV did not accept that time.");
+            }
+        });
     }
 
     private void askZip() {

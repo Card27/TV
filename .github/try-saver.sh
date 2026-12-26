@@ -8,8 +8,11 @@ key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.4; done; }
 start() { date +%T; adb shell am force-stop home.tv; adb shell am start -W -n home.tv/.MainActivity --ez sample $1 >/dev/null; sleep 4; }
 # Settings is the last tile and Screen saver the last line in it.
 saver() { key 20 20 20 20 23 20 20 20 20 20 20 23; sleep 1; }
-settings() { echo "$1: $(for s in screensaver_components screensaver_enabled screensaver_activate_on_sleep; do adb shell settings get secure $s; done | tr '\n' ' ')"; }
+settings() { echo "$1: $(for s in screensaver_components screensaver_enabled screensaver_activate_on_sleep; do adb shell settings get secure $s; done | tr '\n' ' ')idle $(adb shell settings get system screen_off_timeout)"; }
 dreaming() { echo "$1: $(adb shell dumpsys power | grep -m1 mWakefulness=) $(adb shell dumpsys dreams | grep -m1 -i 'mCurrentDream\|currentDream')"; }
+# A test build whose saved settings can be changed.
+sed -i 's/<application /<application android:debuggable="true" /' AndroidManifest.xml
+KEYSTORE=/tmp/k ./build.sh >/dev/null 2>&1; git checkout -q AndroidManifest.xml
 adb install out/tv.apk
 settings "Before"
 start true; shot s00-home-no-date
@@ -25,10 +28,15 @@ sleep 3; shot s07-games
 sleep 17; shot s08-between
 sleep 5; shot s09-next-games
 key 21; sleep 3; dreaming "After a button"; shot s10-closed
-# The way it starts by itself.
-adb shell settings put system screen_off_timeout 10000; adb shell svc power stayon false; adb shell dumpsys battery unplug
-sleep 25; dreaming "Left alone"; shot s11-by-itself
-key 4; sleep 2; adb shell settings put system screen_off_timeout 600000
+# The way it starts by itself. No pick yet, so after 2 minutes.
+adb shell svc power stayon false; adb shell dumpsys battery unplug
+key 20; sleep 100; dreaming "Left alone for 100 seconds"; sleep 28; dreaming "Left alone for 2 minutes"; shot s11-by-itself
+key 4; sleep 2; adb shell svc power stayon true
+start true; saver; key 20 20 20; shot s13-starts-after; key 23; sleep 1; shot s14-pick; key 20 20 20 23; sleep 1; shot s15-picked; settings "Picked 5 minutes"
+# As version 14 left it: turned on, with no time picked.
+adb shell am force-stop home.tv; adb shell settings put system screen_off_timeout 900000
+echo '<map><boolean name="wanted" value="true" /></map>' | adb shell "run-as home.tv sh -c 'cat > shared_prefs/screen_saver.xml'"
+start true; settings "After an update from version 14"
 # The TV goes back to its own by itself: TV Home puts it right the next time it opens.
 adb shell settings put secure screensaver_components com.example/.Other
 start true; settings "After the TV changed it"

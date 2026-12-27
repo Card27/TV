@@ -49,7 +49,7 @@ id=$(adb shell content query --uri content://android.media.tv/channel --projecti
 adb shell content insert --uri content://android.media.tv/program --bind channel_id:l:$id --bind title:s:NFL --bind short_description:s:Bears@Lions --bind start_time_utc_millis:l:$((now - 3600))000 --bind end_time_utc_millis:l:$((now + 14400))000
 adb shell content query --uri content://android.media.tv/program --projection channel_id:title:short_description
 start; shot g14-guide-known; key 19 23; shot g15-in-market
-key 4; key 22 22 22 22 23; shot g16-out-of-market; key 20 23; sleep 1; shot g17-corrected
+key 4; key 22 22 22 23; shot g16-out-of-market; key 20 23; sleep 1; shot g17-corrected
 start; key 20 20 20 20 23 20 20 23; for i in 1 2 3 4 5 6; do key 20; done; key 23; shot g18-check-guide
 start; key 19 22 22 23; opened "Prime Video, not installed"; shot g7-not-installed
 # The last game is over, so removing it is all there is to do. Then the first one, which is on.

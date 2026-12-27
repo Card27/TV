@@ -1,0 +1,21 @@
+Performing Streamed Install
+Success
+Before: null 1 0 idle 2147483647
+19:16:42
+Without the permission: null 1 0 idle 2147483647
+19:17:05
+Turned on: home.tv/home.tv.ScreenSaver 1 1 idle 120000
+Show it now:   mWakefulness=Awake mCurrentDream=null
+After a button:   mWakefulness=Awake mCurrentDream=null
+Left alone for 100 seconds:   mWakefulness=Awake mCurrentDream=null
+Left alone for 2 minutes:   mWakefulness=Dreaming mCurrentDream=DreamRecord{token=android.os.Binder@242dbaa, name=ComponentInfo{home.tv/home.tv.ScreenSaver}, userId=0, isPreview=false, canDoze=false, isDozing=false, isWaking=false, dozeScreenState=0, dozeScreenBrightness=-1}
+19:20:45
+Picked 5 minutes: home.tv/home.tv.ScreenSaver 1 1 idle 300000
+19:21:09
+After an update from version 14: home.tv/home.tv.ScreenSaver 1 1 idle 120000
+19:21:14
+After the TV changed it: home.tv/home.tv.ScreenSaver 1 1 idle 120000
+Turned off: null null null idle 900000
+19:21:27
+Opened again: null null null idle 900000
+19:21:32

@@ -36,7 +36,7 @@ to be uninstalled from the TV before a new version can go on.
 - `src/home/tv/Lights.java`, `res/raw/lights.html`: run Home Assistant's scenes, scripts and lights
 - `src/home/tv/StartReceiver.java`: starts the two watchers again after a restart or an update
 - `src/home/tv/PlaybackWatcher.java`, `Mood.java`, `ButtonWatcher.java`, `CheckLog.java`: notice playback in other apps and remote buttons, once allowed on the TV
-- `src/home/tv/Antenna.java`: finds a channel in the TV's channel list
+- `src/home/tv/Antenna.java`: finds a channel in the TV's channel list, and reads what the TV's guide says is on it
 - `src/home/tv/Updater.java`, `UpdateReceiver.java`: the updates
 - `build.sh`: turns the source into an APK
 - `.github/try-app.sh`, `try-home.sh`, `try-lights.sh`, `try-games.sh`, `try-saver.sh`: run the app on a virtual TV and take screenshots, on pushes to the `home-screen` branch

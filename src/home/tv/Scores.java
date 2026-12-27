@@ -45,10 +45,8 @@ final class Scores {
         final List<String> networks = new ArrayList<String>();
         /** The antenna network this could be on, or null. */
         String antenna;
-        /** Whether the game is, may be, or is not on the local station. Only matters when antenna is set. */
-        int local = YES;
-
-        static final int YES = 0, MAYBE = 1, NO = 2;
+        /** Whether the local station shows it. Only matters when antenna is set. */
+        boolean local = true;
 
         boolean isOn() {
             return state.equals("in");
@@ -127,20 +125,69 @@ final class Scores {
     }
 
     /**
-     * CBS and FOX show different Sunday afternoon games in different cities, and the feed doesn't say which.
-     * The local team's game is always on. If the local team plays on that network in the same slot, the
-     * other games are not. A game with its slot to itself goes everywhere. Anything else is a maybe.
+     * CBS and FOX show different Sunday afternoon games in different cities, and the feed doesn't say which. Of the
+     * games that share a network and a time slot, the local station has the local team's, or else the one the person
+     * picked, or else the one in the TV's guide. If none of those is known, all of them count as not local.
      */
-    static void markLocal(List<Game> nfl, String localTeam) {
+    static void markLocal(List<Game> nfl, String localTeam, Set<String> picked, Set<String> inGuide) {
         for (Game game : nfl) {
-            if (game.antenna == null || game.antenna.equals("NBC") || game.antenna.equals("ABC")) continue;
-            if (plays(game, localTeam)) continue;
-            for (Game other : nfl) {
-                if (other == game || !game.antenna.equals(other.antenna)
-                        || Math.abs(other.start - game.start) >= SLOT_MS) continue;
-                game.local = Math.max(game.local, plays(other, localTeam) ? Game.NO : Game.MAYBE);
-            }
+            if (game.antenna == null) continue;
+            List<Game> rivals = rivals(game, nfl);
+            game.local = plays(game, localTeam) || rivals.isEmpty() && !isRegional(game);
+            if (game.local) continue;
+            Game shown = null;
+            for (Game rival : rivals) if (plays(rival, localTeam)) shown = rival;
+            rivals.add(game);
+            for (Game one : rivals) if (shown == null && picked.contains(one.id)) shown = one;
+            for (Game one : rivals) if (shown == null && inGuide.contains(one.id)) shown = one;
+            game.local = shown == game;
         }
+    }
+
+    /** The other games on the same network in the same time slot. */
+    static List<Game> rivals(Game game, List<Game> nfl) {
+        List<Game> rivals = new ArrayList<Game>();
+        if (!isSplit(game)) return rivals;
+        for (Game other : nfl) {
+            if (other != game && game.antenna.equals(other.antenna) && Math.abs(other.start - game.start) < SLOT_MS) rivals.add(other);
+        }
+        return rivals;
+    }
+
+    /** Whether the network may show different games in different cities. */
+    private static boolean isSplit(Game game) {
+        return "CBS".equals(game.antenna) || "FOX".equals(game.antenna);
+    }
+
+    /**
+     * The network with one game per city that Sunday starts its late one at 4:05 Eastern, the one with two at 4:25.
+     * So a game at 4:05 is only for some cities, even with no other game beside it.
+     */
+    private static boolean isRegional(Game game) {
+        Calendar start = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"));
+        start.setTimeInMillis(game.start);
+        return isSplit(game) && start.get(Calendar.HOUR_OF_DAY) == 16 && start.get(Calendar.MINUTE) == 5;
+    }
+
+    /** Whether only the TV's guide or the person can tell if the local station has this game. */
+    static boolean isUnsure(Game game, List<Game> nfl, String localTeam) {
+        if (game.antenna == null || plays(game, localTeam)) return false;
+        List<Game> rivals = rivals(game, nfl);
+        for (Game rival : rivals) if (plays(rival, localTeam)) return false;
+        return !rivals.isEmpty() || isRegional(game);
+    }
+
+    /** Whether the guide's words for a program name both teams, such as "Colts at Titans" or "Indianapolis at Tennessee". */
+    static boolean names(String program, Game game) {
+        String text = program.toLowerCase(Locale.US);
+        return names(text, game.home) && names(text, game.away);
+    }
+
+    private static boolean names(String text, Team team) {
+        String nick = team.shortName.toLowerCase(Locale.US), full = team.name.toLowerCase(Locale.US);
+        if (nick.isEmpty()) return false;
+        String city = full.endsWith(nick) ? full.substring(0, full.length() - nick.length()).trim() : "";
+        return text.contains(nick) || (!city.isEmpty() && text.contains(city));
     }
 
     private static boolean plays(Game game, String team) {
@@ -187,16 +234,19 @@ final class Scores {
     }
 
     /** Made-up games for trying the layout. */
-    static List<Game> samples() {
+    static List<Game> samples(String league) {
         String[][] rows = {
             {NFL, "Bears", "17", "Lions", "20", "4:12 - 3rd", "FOX"}, {NFL, "Jets", "7", "Bills", "24", "Halftime", "CBS"},
             {NFL, "Rams", "3", "49ers", "10", "11:05 - 2nd", "Prime Video"}, {MLB, "Cubs", "4", "Brewers", "2", "Top 7th", ""},
+            {NFL, "Colts", "0", "Titans", "6", "9:30 - 1st", "FOX"},
             {MLB, "Mets", "", "Phillies", "", "7:10 PM", "TBS"},
             {MLB, "Reds", "5", "Pirates", "3", "Final", ""}};
         List<Game> games = new ArrayList<Game>();
-        for (String[] r : rows) {
+        for (int i = 0; i < rows.length; i++) {
+            String[] r = rows[i];
+            if (!r[0].equals(league)) continue;
             Game g = new Game();
-            g.id = "sample" + games.size();
+            g.id = "sample" + i;
             g.league = r[0];
             g.away.name = g.away.shortName = r[1];
             g.away.score = r[2];
@@ -208,7 +258,6 @@ final class Scores {
             g.clock = r[5];
             if (!r[6].isEmpty()) g.networks.add(r[6]);
             if (ANTENNA.contains(r[6])) g.antenna = r[6];
-            if (games.isEmpty()) g.local = Game.MAYBE;
             games.add(g);
         }
         return games;

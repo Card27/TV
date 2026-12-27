@@ -99,6 +99,12 @@ final class Sources {
         return name == null || name.length() == 0 ? input.getId() : name.toString();
     }
 
+    /** The antenna among the inputs, or null. */
+    static Item antenna(List<Item> inputs) {
+        for (Item item : inputs) if (item.key.contains("Tuner") || item.label.contains("Antenna")) return item;
+        return null;
+    }
+
     // ---- Apps ----
 
     static List<Item> apps(Context context) {

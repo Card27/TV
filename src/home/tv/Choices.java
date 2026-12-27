@@ -50,7 +50,7 @@ final class Choices {
     }
 
     private static boolean isForEveryone(String key) {
-        return key.startsWith("name_") || key.startsWith("icon_") || key.startsWith("channel_") || key.startsWith("weather_")
+        return key.startsWith("name_") || key.startsWith("icon_") || key.startsWith("channel_") || key.startsWith("weather_") || key.equals("picked_games")
                 || key.equals("local_team");
     }
 
@@ -215,20 +215,37 @@ final class Choices {
 
     /** The games that were taken off the screen today. */
     Set<String> removedGames() {
+        return today(prefs, "removed_games");
+    }
+
+    void setRemovedGames(Set<String> ids) {
+        setToday(prefs, "removed_games", ids);
+    }
+
+    /** The games of today that someone said are on the local station. */
+    Set<String> pickedGames() {
+        return today(everyone, "picked_games");
+    }
+
+    void setPickedGames(Set<String> ids) {
+        setToday(everyone, "picked_games", ids);
+    }
+
+    private static Set<String> today(SharedPreferences prefs, String key) {
         String today = Scores.day(System.currentTimeMillis()) + " ";
         Set<String> ids = new HashSet<String>();
-        for (String saved : prefs.getStringSet("removed_games", new HashSet<String>())) {
+        for (String saved : prefs.getStringSet(key, new HashSet<String>())) {
             if (saved.startsWith(today)) ids.add(saved.substring(today.length()));
         }
         return ids;
     }
 
     /** Replaces what was saved, so older days don't pile up. */
-    void setRemovedGames(Set<String> ids) {
+    private static void setToday(SharedPreferences prefs, String key, Set<String> ids) {
         long today = Scores.day(System.currentTimeMillis());
         Set<String> saved = new HashSet<String>();
         for (String id : ids) saved.add(today + " " + id);
-        prefs.edit().putStringSet("removed_games", saved).apply();
+        prefs.edit().putStringSet(key, saved).apply();
     }
 
     /** The NFL team whose games the local stations always carry. Empty if not picked. */
@@ -249,12 +266,10 @@ final class Choices {
         everyone.edit().putString("channel_" + network, number).apply();
     }
 
-    /** Such as "FOX 4.1", "FOX 4.1 or Ticket", "Sunday Ticket" or "Prime Video". Empty once the game is over. */
+    /** Such as "FOX 4.1", "Sunday Ticket" or "Prime Video". Empty once the game is over. */
     String channelText(Scores.Game game) {
         if (game.isOver()) return "";
         if (game.antenna == null) return game.networks.isEmpty() ? "" : game.networks.get(0);
-        if (game.local == Scores.Game.NO) return "Sunday Ticket";
-        String station = (game.antenna + " " + channel(game.antenna)).trim();
-        return game.local == Scores.Game.MAYBE ? station + " or Ticket" : station;
+        return game.local ? (game.antenna + " " + channel(game.antenna)).trim() : "Sunday Ticket";
     }
 }

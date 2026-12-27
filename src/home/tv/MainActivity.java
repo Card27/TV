@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
     /** The ids of the games in the row, from left to right. */
     private final List<String> shown = new ArrayList<String>();
     private boolean showing;
-    private final ScoreFeed feed = new ScoreFeed(new Runnable() {
+    private final ScoreFeed feed = new ScoreFeed(this, new Runnable() {
         @Override public void run() { showScores(); }
     });
 
@@ -962,24 +962,22 @@ public class MainActivity extends Activity {
     private void watch(final Scores.Game game) {
         List<String> labels = new ArrayList<String>();
         List<Runnable> actions = new ArrayList<Runnable>();
-        boolean onStation = game.antenna != null && game.local != Scores.Game.NO;
-        String ifLocal = game.local == Scores.Game.MAYBE ? " (if it's shown here)" : "";
+        boolean onStation = game.antenna != null && game.local;
         if (onStation && !game.isOver()) {
-            for (final Item item : foundInputs) {
-                if (!item.key.contains("Tuner") && !item.label.contains("Antenna")) continue;
+            final Item item = Sources.antenna(foundInputs);
+            if (item != null) {
                 final String number = choices.channel(game.antenna);
-                labels.add(choices.name(item) + ": " + (game.antenna + " " + number).trim() + ifLocal);
+                labels.add(choices.name(item) + ": " + (game.antenna + " " + number).trim());
                 actions.add(new Runnable() {
                     @Override public void run() { tune(item, game.antenna, number); }
                 });
-                break;
             }
         }
         for (final Item app : game.isOver() ? new ArrayList<Item>() : foundApps) {
             // A game must not be a way around tiles that were hidden for a kid.
             if (profiles.locked() && choices.hidden().contains(app.key)) continue;
             String name = app.label.toLowerCase();
-            boolean ticket = game.antenna != null && game.local != Scores.Game.YES && name.equals("youtube");
+            boolean ticket = game.antenna != null && !game.local && name.equals("youtube");
             boolean stationApp = false;
             for (String[] pair : STATION_APPS) stationApp |= onStation && pair[0].equals(game.antenna) && name.startsWith(pair[1]);
             boolean carries = false;
@@ -989,7 +987,7 @@ public class MainActivity extends Activity {
                 carries |= name.contains(n) || (name.length() > 2 && n.contains(name)) || (n.startsWith("prime") && name.contains("prime video"));
             }
             if (!ticket && !stationApp && !carries) continue;
-            labels.add(app.label + (ticket ? ": Sunday Ticket" : carries ? "" : ifLocal));
+            labels.add(app.label + (ticket ? ": Sunday Ticket" : ""));
             actions.add(new Runnable() {
                 @Override public void run() { open(app); }
             });
@@ -997,6 +995,13 @@ public class MainActivity extends Activity {
         String title = game.away.shortName + " at " + game.home.shortName;
         if (labels.isEmpty() && !game.isOver()) {
             title += game.networks.isEmpty() ? ": no channel listed" : " is on " + game.networks.get(0) + ", which isn't on this TV";
+        }
+        final List<Scores.Game> nfl = ScoreFeed.nfl();
+        if (!game.isOver() && Scores.isUnsure(game, nfl, choices.localTeam())) {
+            labels.add(game.local ? "It isn't on " + game.antenna + " here" : "It's on " + game.antenna + " here");
+            actions.add(new Runnable() {
+                @Override public void run() { correctStation(game, nfl); }
+            });
         }
         labels.add("Remove for today");
         actions.add(new Runnable() {
@@ -1009,6 +1014,20 @@ public class MainActivity extends Activity {
             }
         });
         menu(title, labels, actions);
+    }
+
+    /** The person knows better than the guide. Only one game at a time can be on a station. */
+    private void correctStation(Scores.Game game, List<Scores.Game> nfl) {
+        Set<String> picked = choices.pickedGames();
+        for (Scores.Game rival : Scores.rivals(game, nfl)) picked.remove(rival.id);
+        if (game.local) {
+            picked.remove(game.id);
+            ScoreFeed.distrustGuide(game);
+        } else {
+            picked.add(game.id);
+        }
+        choices.setPickedGames(picked);
+        showScores();
     }
 
     /** What to do once Android has asked about the channel list. */
@@ -1086,6 +1105,10 @@ public class MainActivity extends Activity {
         actions.add(new Runnable() {
             @Override public void run() { channelNumbers(); }
         });
+        labels.add("Check the TV guide");
+        actions.add(new Runnable() {
+            @Override public void run() { checkGuide(); }
+        });
         final int removed = choices.removedGames().size();
         if (removed > 0) {
             labels.add("Bring back removed games (" + removed + ")");
@@ -1097,6 +1120,36 @@ public class MainActivity extends Activity {
             });
         }
         menu(ScoreFeed.problem.isEmpty() ? "Scores" : ScoreFeed.problem, labels, actions);
+    }
+
+    /** Shows what the TV's guide says is on CBS and FOX now, which is how out-of-town games are told apart. */
+    private void checkGuide() {
+        if (checkSelfPermission(Antenna.PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            afterAsking = new Runnable() {
+                @Override public void run() {
+                    if (checkSelfPermission(Antenna.PERMISSION) == PackageManager.PERMISSION_GRANTED) checkGuide();
+                    else toast("Without that, TV Home can't read the guide.");
+                }
+            };
+            requestPermissions(new String[] {Antenna.PERMISSION}, 1);
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        Item input = Sources.antenna(foundInputs);
+        for (String network : new String[] {"CBS", "FOX"}) {
+            String number = choices.channel(network), says;
+            if (input == null) {
+                says = "This TV has no antenna input.";
+            } else if (number.isEmpty()) {
+                says = "Enter its number in Antenna channel numbers first.";
+            } else {
+                Antenna channel = Antenna.find(this, input.key, number);
+                says = channel.open == null ? channel.problem : channel.program(this, System.currentTimeMillis());
+                if (says.isEmpty()) says = "The guide has nothing for this channel right now.";
+            }
+            text.append(text.length() > 0 ? "\n\n" : "").append((network + " " + number).trim()).append(": ").append(says);
+        }
+        new AlertDialog.Builder(this).setTitle("On now, says the TV guide").setMessage(text).setPositiveButton("OK", null).show();
     }
 
     private void pickTeams(String title, final String[] teams) {

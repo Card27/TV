@@ -16,7 +16,7 @@ import java.util.List;
 /** What the screen saver shows: the wallpaper, the clock, the temperature, and the games, which fade in and out a few at a time. */
 final class SaverView extends FrameLayout {
     private static final int LEFT = 96, GAP = 24, CARD_W = 414, CARD_H = 186, AT_ONCE = 4;
-    private static final int SHOW_MS = 15000, HIDE_MS = 5000, FADE_MS = 1500;
+    private static final int SHOW_MS = 15000, HIDE_MS = 300, FADE_MS = 1200;
     /** Where things sit, in turn, so that nothing stays on the same spot for hours. */
     private static final int[][] NUDGES = {{0, 0}, {12, 6}, {20, -4}, {8, -12}, {-10, -8}, {-18, 2}, {-8, 12}};
 
@@ -28,7 +28,8 @@ final class SaverView extends FrameLayout {
     private final ScoreFeed feed;
     private final Weather weather;
     private int next, turns;
-    private boolean running;
+    /** waiting is true while there are no games to show. */
+    private boolean running, waiting;
 
     private final Runnable fadeIn = new Runnable() {
         @Override public void run() { showNext(); }
@@ -44,8 +45,13 @@ final class SaverView extends FrameLayout {
         super(context);
         this.choices = choices;
         u = getResources().getDisplayMetrics().widthPixels / 1920f;
-        feed = new ScoreFeed(new Runnable() {
-            @Override public void run() {} // The next fade picks up what is new.
+        feed = new ScoreFeed(context, new Runnable() {
+            @Override public void run() {
+                // Games on screen change at the next fade. An empty row doesn't wait for it.
+                if (!running || !waiting) return;
+                handler.removeCallbacks(fadeIn);
+                showNext();
+            }
         });
         weather = new Weather(new Runnable() {
             @Override public void run() { showTemperature(); }
@@ -87,7 +93,7 @@ final class SaverView extends FrameLayout {
         feed.start(choices);
         weather.start(choices.weatherPlace());
         showTemperature();
-        handler.postDelayed(fadeIn, 3000);
+        handler.postDelayed(fadeIn, 1000);
     }
 
     @Override
@@ -114,7 +120,8 @@ final class SaverView extends FrameLayout {
         showTemperature(); // It goes away once it is too old.
         List<Scores.Game> games = ScoreFeed.current(choices);
         row.removeAllViews();
-        if (games.isEmpty()) {
+        waiting = games.isEmpty();
+        if (waiting) {
             handler.postDelayed(fadeIn, SHOW_MS);
             return;
         }

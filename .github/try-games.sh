@@ -13,7 +13,7 @@ sed -i 's/<application /<application android:debuggable="true" /' AndroidManifes
 KEYSTORE=/tmp/k ./build.sh >/dev/null 2>&1; git checkout -q AndroidManifest.xml
 adb install out/tv.apk
 start
-# The sample games: Bears at Lions on FOX or Ticket, Jets at Bills on CBS here, Rams at 49ers on Prime Video.
+# The sample games: Bears at Lions on FOX, which the guide has to tell apart from Colts at Titans, Jets at Bills on CBS here, Rams at 49ers on Prime Video.
 opened "start"
 key 19 22 23; shot g-one-way; key 23; opened "CBS, no channel number"
 # Settings, Scores, Antenna channel numbers. The first box is CBS.
@@ -41,11 +41,20 @@ adb install /tmp/pa.apk
 start; opened "start with Paramount+"
 key 19 22 23; shot g5-choose; opened "CBS, two ways"
 key 20 23; opened "picked Paramount+"
-start; key 19 23; shot g6-maybe-local
+start; key 19 23; shot g6-guide-unknown
+# FOX is 4.1, and the guide says what is on it.
+adb shell am force-stop home.tv
+echo '<map><string name="channel_CBS">5.1</string><string name="channel_FOX">4.1</string></map>' | adb shell "run-as home.tv sh -c 'cat > shared_prefs/choices.xml'"
+id=$(adb shell content query --uri content://android.media.tv/channel --projection _id:display_number | grep '4-1$\|=4-1' | head -1 | sed 's/.*_id=\([0-9]*\).*/\1/'); now=$(date +%s)
+adb shell content insert --uri content://android.media.tv/program --bind channel_id:l:$id --bind title:s:NFL --bind short_description:s:Bears@Lions --bind start_time_utc_millis:l:$((now - 3600))000 --bind end_time_utc_millis:l:$((now + 14400))000
+adb shell content query --uri content://android.media.tv/program --projection channel_id:title:short_description
+start; shot g14-guide-known; key 19 23; shot g15-in-market
+key 4; key 22 22 22 22 23; shot g16-out-of-market; key 20 23; sleep 1; shot g17-corrected
+start; key 20 20 20 20 23 20 20 23; for i in 1 2 3 4 5 6; do key 20; done; key 23; shot g18-check-guide
 start; key 19 22 22 23; opened "Prime Video, not installed"; shot g7-not-installed
 # The last game is over, so removing it is all there is to do. Then the first one, which is on.
-start; key 19 22 22 22 22 22; shot g8-final; key 23; shot g9-final-menu; key 23; sleep 1; shot g10-final-removed
-start; key 19 23 20 20 20 20 23; sleep 1; shot g11-first-removed
+start; key 19 22 22 22 22 22 22; shot g8-final; key 23; shot g9-final-menu; key 23; sleep 1; shot g10-final-removed
+start; key 19 22 23 20 20 20 20 23; sleep 1; shot g11-first-removed
 echo "Removed: $(adb shell run-as home.tv cat shared_prefs/choices.xml | grep -A3 removed_games)"
 key 20 20 20 20 20 23 20 20 23; for i in $(seq 8); do key 20; done; shot g12-bring-back; key 23; sleep 1; shot g13-back
 adb logcat -d -b crash

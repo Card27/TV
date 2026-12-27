@@ -1,0 +1,14 @@
+Performing Streamed Install
+Success
+Starting: Intent { cmp=home.tv/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: home.tv/.MainActivity
+TotalTime: 1081
+WaitTime: 1190
+Complete
+19:17:11
+  mWakefulness=Dreaming
+Starting: Intent { act=android.settings.SETTINGS }
+19:18:01
+  mWakefulness=Dreaming
